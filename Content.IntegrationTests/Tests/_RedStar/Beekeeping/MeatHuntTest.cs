@@ -302,8 +302,7 @@ public sealed class MeatHuntTest : GameTest
             Assert.That(swarms.MoveNext(out _, out var swarm, out var errand));
             Assert.That(swarm, Is.Not.Null);
             Assert.That(errand, Is.Not.Null);
-            if (swarm!.Diet != BeehiveDiet.Meat)
-                Assert.Ignore("the draw gave a plant swarm, nothing to check");
+            Assert.That(swarm!.Diet, Is.EqualTo(BeehiveDiet.Meat));
 
             Assert.That(swarm.Storage, Is.Not.Null);
             Assert.That(errand!.Target, Is.EqualTo(swarm.Storage), "it flies to the closet it will settle in");
@@ -525,19 +524,25 @@ public sealed class MeatHuntTest : GameTest
     }
 
     /// <summary>
-    /// A meat swarm lands and builds a wild hive that shows its stripes: the appearance says so.
+    /// Both diets survive the flight and landing and are reflected in the wild hive appearance.
     /// </summary>
-    [Test]
-    public async Task WildMeatHiveShowsItsStripes()
+    [TestCase(BeehiveDiet.Meat)]
+    [TestCase(BeehiveDiet.Plants)]
+    public async Task LandedHiveShowsItsDiet(BeehiveDiet diet)
     {
         var map = await Pair.CreateTestMap();
         await Build(map);
         var server = Server;
-        var hives = server.System<BeehiveSystem>();
 
         await server.WaitPost(() =>
         {
             var grid = map.Grid.Owner;
+            // With vents welded, the diet is chosen around the parent hive.
+            // There are no plant trays in this fixture.
+            server.EntMan.DeleteEntity(_human);
+            if (diet == BeehiveDiet.Meat)
+                server.EntMan.SpawnEntity("MobHuman", new EntityCoordinates(grid, 1.5f, 0.5f));
+
             server.EntMan.SpawnEntity("ClosetMaintenance", new EntityCoordinates(grid, new Vector2(2.5f, 1.5f)));
             var queen = server.EntMan.SpawnEntity("BeeQueen", new EntityCoordinates(grid, new Vector2(0.5f, 0.5f)));
             var comp = server.EntMan.GetComponent<BeehiveComponent>(_hive);
@@ -568,12 +573,11 @@ public sealed class MeatHuntTest : GameTest
         await server.WaitAssertion(() =>
         {
             var comp = server.EntMan.GetComponent<BeehiveComponent>(wild);
-            if (comp.Diet != BeehiveDiet.Meat)
-                Assert.Ignore("the draw gave a plant swarm");
+            Assert.That(comp.Diet, Is.EqualTo(diet));
 
             var appearance = server.System<Robust.Shared.GameObjects.SharedAppearanceSystem>();
             Assert.That(appearance.TryGetData<bool>(wild, WildBeehiveVisuals.Meat, out var meat), "the data is set");
-            Assert.That(meat);
+            Assert.That(meat, Is.EqualTo(diet == BeehiveDiet.Meat));
         });
     }
 }
