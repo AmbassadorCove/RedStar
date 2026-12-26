@@ -5,7 +5,7 @@ using Robust.Shared.Serialization;
 namespace Content.Shared._RedStar.Beekeeping.UI;
 
 [Serializable, NetSerializable]
-public sealed class ApiaryTrayData
+public sealed record ApiaryTrayData
 {
     public NetEntity Tray;
     public NetEntity? Plant;

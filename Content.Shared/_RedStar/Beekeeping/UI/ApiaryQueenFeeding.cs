@@ -9,7 +9,7 @@ namespace Content.Shared._RedStar.Beekeeping.UI;
 /// sting whatever else goes in stays as payload. The progress is what she has taken in towards the next one.
 /// </summary>
 [Serializable, NetSerializable]
-public sealed class ApiaryQueenFeeding
+public sealed record ApiaryQueenFeeding
 {
     public ProtoId<ReagentPrototype> Mutagen;
     public float MutagenProgress;

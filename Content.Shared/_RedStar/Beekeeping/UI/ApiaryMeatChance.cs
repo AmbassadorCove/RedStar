@@ -5,7 +5,7 @@ using Robust.Shared.Serialization;
 namespace Content.Shared._RedStar.Beekeeping.UI;
 
 [Serializable, NetSerializable]
-public sealed class ApiaryMeatChance
+public sealed record ApiaryMeatChance
 {
     public ProtoId<BeeMeatPrototype> Meat;
     public float Percent;

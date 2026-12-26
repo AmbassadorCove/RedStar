@@ -4,7 +4,7 @@ using Robust.Shared.Serialization;
 namespace Content.Shared._RedStar.Beekeeping.UI;
 
 [Serializable, NetSerializable]
-public sealed class ApiaryFrameData
+public sealed record ApiaryFrameData
 {
     public NetEntity Frame;
     public EntProtoId? Prototype;

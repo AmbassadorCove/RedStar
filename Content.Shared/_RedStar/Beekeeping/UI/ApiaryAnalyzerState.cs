@@ -1,3 +1,4 @@
+using System.Linq;
 using Content.Shared._RedStar.Beekeeping.Data;
 using Content.Shared._RedStar.Beekeeping.Prototypes;
 using Robust.Shared.Prototypes;
@@ -107,4 +108,50 @@ public sealed class ApiaryAnalyzerState : BoundUserInterfaceState
     public int MemoryLimit;
 
     #endregion
+
+    /// <summary>
+    /// Compares the complete snapshot, including values within its ordered lists.
+    /// </summary>
+    public bool HasSameData(ApiaryAnalyzerState other)
+        => Target == other.Target &&
+           Kind == other.Kind &&
+           Traits.SequenceEqual(other.Traits) &&
+           HiddenTraits == other.HiddenTraits &&
+           Totals.Equals(other.Totals) &&
+           HasQueen == other.HasQueen &&
+           UsedSlots == other.UsedSlots &&
+           Instability == other.Instability &&
+           Diet == other.Diet &&
+           MeatDrops == other.MeatDrops &&
+           MeatMax == other.MeatMax &&
+           MeatBase == other.MeatBase &&
+           MeatPerDrop == other.MeatPerDrop &&
+           MeatChances.SequenceEqual(other.MeatChances) &&
+           Chemicals.SequenceEqual(other.Chemicals) &&
+           Slots == other.Slots &&
+           Payload.Equals(other.Payload) &&
+           PayloadCap.Equals(other.PayloadCap) &&
+           Feeding == other.Feeding &&
+           Wild == other.Wild &&
+           ColonySize == other.ColonySize &&
+           Workers == other.Workers &&
+           OutBees == other.OutBees &&
+           MaxBees == other.MaxBees &&
+           Nectar.Equals(other.Nectar) &&
+           MaxNectar.Equals(other.MaxNectar) &&
+           NectarUse == other.NectarUse &&
+           BroodGoing == other.BroodGoing &&
+           Foraging == other.Foraging &&
+           Combs == other.Combs &&
+           MaxCombs == other.MaxCombs &&
+           Health.Equals(other.Health) &&
+           MaxHealth.Equals(other.MaxHealth) &&
+           HasEgg == other.HasEgg &&
+           SwarmComing == other.SwarmComing &&
+           Frames.SequenceEqual(other.Frames) &&
+           Trays.SequenceEqual(other.Trays) &&
+           Charges == other.Charges &&
+           HiveKnown == other.HiveKnown &&
+           Memory == other.Memory &&
+           MemoryLimit == other.MemoryLimit;
 }

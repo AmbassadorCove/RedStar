@@ -59,7 +59,11 @@ public sealed partial class ApiaryAnalyzerSystem : SharedApiaryAnalyzerSystem
             UI.IsUiOpen(ent.Owner, ApiaryAnalyzerUiKey.Key) &&
             BuildState(target) is { } state)
         {
-            UI.SetUiState(ent.Owner, ApiaryAnalyzerUiKey.Key, state);
+            if (!UI.TryGetUiState<ApiaryAnalyzerState>(ent.Owner, ApiaryAnalyzerUiKey.Key, out var previous) ||
+                !state.HasSameData(previous))
+            {
+                UI.SetUiState(ent.Owner, ApiaryAnalyzerUiKey.Key, state);
+            }
             return;
         }
 
