@@ -1,0 +1,60 @@
+name: Beekeeping
+on:
+  push:
+    branches: ['beekeeping/**']
+  pull_request:
+    branches: ['beekeeping/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: beekeeping-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      PROJECT: Content.IntegrationTests/Content.IntegrationTests.csproj
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Restore
+        run: |
+          mkdir -p results
+          { git rev-parse HEAD && git submodule status --recursive && dotnet --info; } | tee results/environment.log
+          dotnet restore "$PROJECT" 2>&1 | tee results/restore.log
+      - name: Build client, server and tests
+        id: build
+        run: dotnet build "$PROJECT" -c DebugOpt --no-restore 2>&1 | tee results/build.log
+      - name: Beekeeping integration tests
+        run: |
+          dotnet test "$PROJECT" -c DebugOpt --no-build \
+            --filter 'FullyQualifiedName~Content.IntegrationTests.Tests._RedStar.Beekeeping.' \
+            --results-directory "$PWD/results" --logger 'trx;LogFileName=beekeeping.trx' \
+            -- RunConfiguration.TreatNoTestsAsError=true NUnit.ConsoleOut=0 NUnit.MapWarningTo=Failed \
+            2>&1 | tee results/beekeeping.log
+      - name: Content unit tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          dotnet test Content.Tests/Content.Tests.csproj -c DebugOpt --no-build \
+            --results-directory "$PWD/results" --logger 'trx;LogFileName=content.trx' \
+            -- RunConfiguration.TreatNoTestsAsError=true NUnit.ConsoleOut=0 \
+            2>&1 | tee results/content.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: beekeeping-${{ github.sha }}-${{ github.run_attempt }}
+          path: results/
+          retention-days: 14
