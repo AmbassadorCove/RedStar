@@ -73,7 +73,7 @@ public sealed class MeatHuntTest : GameTest
             EntityCoordinates At(float x, float y) => new(grid, new Vector2(x + 0.5f, y + 0.5f));
 
             _hive = server.EntMan.SpawnEntity("Beehive", At(0, 0));
-            server.EntMan.GetComponent<BeehiveComponent>(_hive).Diet = BeehiveDiet.Meat;
+            server.System<MeatBeehiveSystem>().SetDiet((_hive, server.EntMan.GetComponent<BeehiveComponent>(_hive)), BeehiveDiet.Meat);
 
             // Two vents on one pipe, with a wall between the hive and the man by the far vent.
             _entry = server.EntMan.SpawnEntity("GasVentPump", At(2, 1));
@@ -387,7 +387,7 @@ public sealed class MeatHuntTest : GameTest
 
             // A meat hive already stands on the map.
             var wild = server.EntMan.SpawnEntity("WildBeehive", new EntityCoordinates(grid, new Vector2(5.5f, 0.5f)));
-            server.EntMan.GetComponent<BeehiveComponent>(wild).Diet = BeehiveDiet.Meat;
+            server.System<MeatBeehiveSystem>().SetDiet((wild, server.EntMan.GetComponent<BeehiveComponent>(wild)), BeehiveDiet.Meat);
         });
         await RunTicksSync(10);
 
@@ -463,7 +463,7 @@ public sealed class MeatHuntTest : GameTest
         {
             wild = server.EntMan.SpawnEntity("WildBeehive", new EntityCoordinates(map.Grid.Owner, new Vector2(6.5f, 0.5f)));
             var comp = server.EntMan.GetComponent<BeehiveComponent>(wild);
-            comp.Diet = BeehiveDiet.Meat;
+            server.System<MeatBeehiveSystem>().SetDiet((wild, comp), BeehiveDiet.Meat);
             comp.Bees = 5;
         });
         await RunTicksSync(30 * 6);
@@ -510,7 +510,7 @@ public sealed class MeatHuntTest : GameTest
         {
             var wild = server.EntMan.SpawnEntity("WildBeehive", new EntityCoordinates(map.Grid.Owner, new Vector2(55.5f, 0.5f)));
             var comp = server.EntMan.GetComponent<BeehiveComponent>(wild);
-            comp.Diet = BeehiveDiet.Meat;
+            server.System<MeatBeehiveSystem>().SetDiet((wild, comp), BeehiveDiet.Meat);
             comp.Bees = 5;
         });
         await RunTicksSync(30 * 6);

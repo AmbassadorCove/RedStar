@@ -669,7 +669,7 @@ public sealed partial class BeeSwarmSystem : EntitySystem
             _entityStorage.Insert(wild, storage, ordinaryStorage);
         }
 
-        wildComp.Diet = swarm.Comp.Diet;
+        _meat.SetDiet((wild, wildComp), swarm.Comp.Diet);
         if (wildComp.Diet == BeehiveDiet.Meat)
         {
             _adminLog.Add(LogType.EntitySpawn, LogImpact.Medium,

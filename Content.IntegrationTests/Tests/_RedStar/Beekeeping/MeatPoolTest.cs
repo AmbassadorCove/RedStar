@@ -78,7 +78,7 @@ public sealed class MeatPoolTest : GameTest
         {
             hive = server.EntMan.SpawnEntity("WildBeehive", new EntityCoordinates(map.Grid.Owner, new Vector2(0.5f, 0.5f)));
             var comp = server.EntMan.GetComponent<BeehiveComponent>(hive);
-            comp.Diet = BeehiveDiet.Meat;
+            server.System<MeatBeehiveSystem>().SetDiet((hive, comp), BeehiveDiet.Meat);
             comp.WildCombs = 3;
             server.System<MeatBeehiveSystem>().MeatOf(hive).Meat = 6;
             server.System<MeatBeehiveSystem>().MeatOf(hive).BloodTypes.Add("Blood");
@@ -114,7 +114,7 @@ public sealed class MeatPoolTest : GameTest
         {
             hive = server.EntMan.SpawnEntity("WildBeehive", new EntityCoordinates(map.Grid.Owner, new Vector2(0.5f, 0.5f)));
             var comp = server.EntMan.GetComponent<BeehiveComponent>(hive);
-            comp.Diet = BeehiveDiet.Meat;
+            server.System<MeatBeehiveSystem>().SetDiet((hive, comp), BeehiveDiet.Meat);
             comp.WildCombs = 2;
             server.System<MeatBeehiveSystem>().MeatOf(hive).Meat = 4;
             server.System<MeatBeehiveSystem>().MeatOf(hive).BloodTypes.Add("Blood");

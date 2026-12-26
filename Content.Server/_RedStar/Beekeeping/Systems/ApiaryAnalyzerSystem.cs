@@ -1,4 +1,5 @@
 using Content.Server.Destructible;
+using Content.Server._RedStar.Beekeeping.Components;
 using Content.Shared._RedStar.Beekeeping.Components;
 using Content.Shared._RedStar.Beekeeping.Data;
 using Content.Shared._RedStar.Beekeeping.Prototypes;
@@ -21,7 +22,6 @@ namespace Content.Server._RedStar.Beekeeping.Systems;
 /// </summary>
 public sealed partial class ApiaryAnalyzerSystem : SharedApiaryAnalyzerSystem
 {
-    [Dependency] private MeatBeehiveSystem _meat = default!;
     private static readonly TimeSpan UpdateInterval = TimeSpan.FromSeconds(1);
 
     [Dependency] private BeehiveSystem _beehive = default!;
@@ -139,8 +139,8 @@ public sealed partial class ApiaryAnalyzerSystem : SharedApiaryAnalyzerSystem
         var comp = hive.Comp;
         state.Wild = comp.Wild;
         state.Diet = comp.Diet;
-        if (comp.Diet == BeehiveDiet.Meat)
-            FillMeat(hive, state);
+        if (comp.Diet == BeehiveDiet.Meat && TryComp<MeatBeehiveComponent>(hive, out var meat))
+            FillMeat(comp, meat, state);
         state.ColonySize = _beehive.ColonySize(hive);
         state.Workers = SharedBeehiveSystem.WorkersAtHome(comp);
         state.OutBees = comp.OutBees;
@@ -237,10 +237,8 @@ public sealed partial class ApiaryAnalyzerSystem : SharedApiaryAnalyzerSystem
     /// What a meat hive would give when broken now, and what it holds: the blood in stock and in the combs, and the
     /// healing reagent the combs will carry.
     /// </summary>
-    private void FillMeat(Entity<BeehiveComponent> hive, ApiaryAnalyzerState state)
+    private void FillMeat(BeehiveComponent comp, MeatBeehiveComponent meatComp, ApiaryAnalyzerState state)
     {
-        var meatComp = _meat.MeatOf(hive);
-        var comp = hive.Comp;
         state.MeatDrops = MeatBeehiveSystem.MeatDrops(meatComp);
         state.MeatMax = meatComp.MeatDropCap;
         state.MeatBase = meatComp.MeatBase;

@@ -97,7 +97,7 @@ public sealed class BeeQueenTraitTest : GameTest
             hiveComp.NextScoutTrip = TimeSpan.MaxValue;
             hiveComp.Nectar = hiveComp.CombCost;
             hiveComp.CombProgress = 1f;
-            hiveComp.Diet = diet;
+            meatHives.SetDiet((hive, hiveComp), diet);
             if (diet == BeehiveDiet.Meat)
             {
                 var meatHive = meatHives.MeatOf(hive);

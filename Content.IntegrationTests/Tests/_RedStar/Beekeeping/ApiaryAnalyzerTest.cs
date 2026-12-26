@@ -1,6 +1,8 @@
 #nullable enable
 using Content.IntegrationTests.Fixtures;
+using Content.Server._RedStar.Beekeeping.Components;
 using Content.Server._RedStar.Beekeeping.Systems;
+using Robust.Shared.GameObjects;
 using Content.Shared._RedStar.Beekeeping.Components;
 using Content.Shared._RedStar.Beekeeping.Data;
 using Content.Shared.Containers.ItemSlots;
@@ -14,6 +16,27 @@ namespace Content.IntegrationTests.Tests._RedStar.Beekeeping;
 [TestOf(typeof(ApiaryAnalyzerSystem))]
 public sealed class ApiaryAnalyzerTest : GameTest
 {
+    [Test]
+    public async Task ScanDoesNotInitializeMeatState()
+    {
+        var map = await Pair.CreateTestMap();
+        var server = Server;
+        await server.WaitAssertion(() =>
+        {
+            var hive = server.EntMan.SpawnAttachedTo("WildBeehive", map.GridCoords);
+            var component = server.EntMan.GetComponent<BeehiveComponent>(hive);
+            component.Diet = BeehiveDiet.Meat;
+            Assert.That(server.EntMan.HasComponent<MeatBeehiveComponent>(hive), Is.False);
+            var analyzer = server.System<ApiaryAnalyzerSystem>();
+            Assert.That(analyzer.BuildState(hive)!.Diet, Is.EqualTo(BeehiveDiet.Meat));
+            Assert.That(server.EntMan.HasComponent<MeatBeehiveComponent>(hive), Is.False);
+
+            server.System<MeatBeehiveSystem>().SetDiet((hive, component), BeehiveDiet.Meat);
+            Assert.That(server.EntMan.HasComponent<MeatBeehiveComponent>(hive), Is.True);
+            Assert.That(analyzer.BuildState(hive)!.MeatMax, Is.GreaterThan(0));
+        });
+    }
+
     [Test]
     public async Task ScanStates()
     {

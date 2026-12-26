@@ -32,7 +32,7 @@ public sealed class MeatBiteTest : GameTest
         {
             var hive = server.EntMan.SpawnAttachedTo("Beehive", map.GridCoords);
             var comp = server.EntMan.GetComponent<BeehiveComponent>(hive);
-            comp.Diet = BeehiveDiet.Meat;
+            server.System<MeatBeehiveSystem>().SetDiet((hive, comp), BeehiveDiet.Meat);
             var human = server.EntMan.SpawnAttachedTo("MobHuman", map.GridCoords);
             var bee = server.EntMan.SpawnAttachedTo("BeeForagerMeat", map.GridCoords);
             var now = server.Timing.CurTime;
@@ -92,7 +92,7 @@ public sealed class MeatBiteTest : GameTest
                 mapSys.SetTile(map.Grid.Owner, map.Grid.Comp, new Vector2i(x, 0), plating);
 
             hive = server.EntMan.SpawnEntity("Beehive", At(0.5f));
-            server.EntMan.GetComponent<BeehiveComponent>(hive).Diet = BeehiveDiet.Meat;
+            server.System<MeatBeehiveSystem>().SetDiet((hive, server.EntMan.GetComponent<BeehiveComponent>(hive)), BeehiveDiet.Meat);
             human = server.EntMan.SpawnEntity("MobHuman", At(3.5f));
             mouse1 = server.EntMan.SpawnEntity("MobMouse", At(5.5f));
         });
@@ -153,7 +153,7 @@ public sealed class MeatBiteTest : GameTest
                 mapSys.SetTile(map.Grid.Owner, map.Grid.Comp, new Vector2i(x, 0), plating);
 
             hive = server.EntMan.SpawnEntity("Beehive", At(0.5f));
-            server.EntMan.GetComponent<BeehiveComponent>(hive).Diet = BeehiveDiet.Meat;
+            server.System<MeatBeehiveSystem>().SetDiet((hive, server.EntMan.GetComponent<BeehiveComponent>(hive)), BeehiveDiet.Meat);
             human = server.EntMan.SpawnEntity("MobHuman", At(3.5f));
             mouse1 = server.EntMan.SpawnEntity("MobMouse", At(5.5f));
             mouse2 = server.EntMan.SpawnEntity("MobMouse", At(6.5f));

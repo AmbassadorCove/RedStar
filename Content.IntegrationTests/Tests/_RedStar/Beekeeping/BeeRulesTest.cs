@@ -92,7 +92,7 @@ public sealed class BeeRulesTest : GameTest
             hive.VisitBudget = 1f;
             scouts.UpdateVisits((uid, hive), 1f);
             Assert.That(hive.VisitBudget, Is.Zero);
-            hive.Diet = BeehiveDiet.Meat;
+            Server.System<MeatBeehiveSystem>().SetDiet((uid, hive), BeehiveDiet.Meat);
             Assert.That(SharedBeehiveSystem.ScoutsAtHome(hive), Is.Zero);
             Assert.That(SharedBeehiveSystem.WorkersAtHome(hive), Is.EqualTo(1));
         });

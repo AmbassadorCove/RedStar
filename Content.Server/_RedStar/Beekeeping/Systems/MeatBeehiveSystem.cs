@@ -78,12 +78,18 @@ public sealed partial class MeatBeehiveSystem : EntitySystem
     private readonly Dictionary<int, float> _huntWeights = new();
 
     /// <summary>
-    /// The data of a hive that lives on blood; a hive that has just turned to meat gets it here.
+    /// Sets the diet and initializes its runtime state before consumers read it.
     /// </summary>
-    public MeatBeehiveComponent MeatOf(EntityUid hive)
+    public void SetDiet(Entity<BeehiveComponent> hive, BeehiveDiet diet)
     {
-        return EnsureComp<MeatBeehiveComponent>(hive);
+        if (diet == BeehiveDiet.Meat)
+            EnsureComp<MeatBeehiveComponent>(hive);
+
+        hive.Comp.Diet = diet;
     }
+
+    public MeatBeehiveComponent MeatOf(EntityUid hive)
+        => Comp<MeatBeehiveComponent>(hive);
 
     /// <summary>
     /// The color a meat colony's bees show once blood has been brought: the mix of the kinds it has had. Null for a
@@ -91,10 +97,8 @@ public sealed partial class MeatBeehiveSystem : EntitySystem
     /// </summary>
     public Color? MeatLook(Entity<BeehiveComponent> hive)
     {
-        if (hive.Comp.Diet != BeehiveDiet.Meat)
+        if (hive.Comp.Diet != BeehiveDiet.Meat || !TryComp<MeatBeehiveComponent>(hive, out var meatComp))
             return null;
-
-        var meatComp = MeatOf(hive);
 
         // Red from the start: the plain blood color until the colony has brought some of its own.
         if (meatComp.BloodTypes.Count == 0)

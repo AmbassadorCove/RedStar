@@ -1,3 +1,4 @@
+using Content.Server._RedStar.Beekeeping.Components;
 using Content.Shared.Mobs.Components;
 using Content.Shared._RedStar.Beekeeping.Components;
 using Robust.Shared.Map;
@@ -24,7 +25,9 @@ public sealed partial class MeatBeehiveSystem
     /// </summary>
     public (EntityUid Entry, EntityUid Exit)? FindHuntRoute(Entity<BeehiveComponent> hive, MapCoordinates hiveMap, EntityUid target)
     {
-        var meatComp = MeatOf(hive);
+        if (!TryComp<MeatBeehiveComponent>(hive, out var meatComp))
+            return null;
+
         var targetMap = _transform.GetMapCoordinates(target);
         if (targetMap.MapId != hiveMap.MapId)
             return null;

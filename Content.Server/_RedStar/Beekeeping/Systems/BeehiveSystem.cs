@@ -56,6 +56,7 @@ public sealed partial class BeehiveSystem : SharedBeehiveSystem
     private void OnMapInit(Entity<BeehiveComponent> ent, ref MapInitEvent args)
     {
         var now = Timing.CurTime;
+        _meat.SetDiet(ent, ent.Comp.Diet);
         ent.Comp.LastUpdate = now;
         ent.Comp.NextUpdate = now + UpdateInterval;
         ent.Comp.NextQueenlessDecay = now + ent.Comp.QueenlessDecayInterval;
