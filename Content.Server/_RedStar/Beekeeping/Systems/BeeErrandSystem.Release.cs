@@ -95,7 +95,7 @@ public sealed partial class BeeErrandSystem
     }
 
     /// <summary>
-    /// The scout flies to the first of the trays it found and back; the hive learns all of them when it lands.
+    /// Represents the scout flying to the first tray it found and back.
     /// </summary>
     public bool TrySpawnScout(Entity<BeehiveComponent> hive, TransformComponent hiveXform, List<EntityUid> found)
     {
@@ -107,7 +107,6 @@ public sealed partial class BeeErrandSystem
             return false;
         }
 
-        Comp<BeeErrandComponent>(bee).Found = [..found];
         _hive.TrackScoutFlight(hive.Comp, bee);
         return true;
     }

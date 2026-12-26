@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using Content.IntegrationTests.Fixtures;
 using Content.Server._RedStar.Beekeeping.Components;
+using Content.Server._RedStar.Beekeeping.Data;
 using Content.Server._RedStar.Beekeeping.Events;
 using Content.Server._RedStar.Beekeeping.Systems;
 using Content.Server.Atmos.EntitySystems;
@@ -16,6 +17,7 @@ using Content.Shared.Mobs.Systems;
 using Robust.Shared.Spawners;
 using Content.Shared.Atmos;
 using Content.Shared.Botany.Systems;
+using Content.Shared.Botany.Components;
 using Content.Shared.CCVar;
 using Content.Shared.Containers.ItemSlots;
 using Content.Shared.Hands.EntitySystems;
@@ -109,6 +111,70 @@ public sealed class BeeErrandTest : GameTest
             Assert.That(found, Is.EqualTo(new[] { _tray }));
             scout.FindNewTrays(hive, 0, found);
             Assert.That(found, Is.Empty);
+        });
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task VisitsUseTargetAirAndDoNotDependOnObservers(bool watched)
+    {
+        await Build(await Pair.CreateTestMap());
+        await Server.WaitAssertion(() =>
+        {
+            var entities = Server.EntMan;
+            var hive = entities.GetComponent<BeehiveComponent>(_hive);
+            var position = entities.GetComponent<TransformComponent>(_hive);
+            if (watched)
+            {
+                var observer = entities.SpawnAttachedTo("MobHuman", position.Coordinates);
+                Server.PlayerMan.SetAttachedEntity(Pair.Player!, observer);
+            }
+
+            var errands = Server.System<BeeErrandSystem>();
+            Assert.That(errands.SomeoneWatching(position.Coordinates), Is.EqualTo(watched));
+            var plant = entities.SpawnAttachedTo("WheatPlants", entities.GetComponent<TransformComponent>(_tray).Coordinates);
+            Server.System<PlantTraySystem>().PlantingPlantInTray(_tray, plant);
+            entities.GetComponent<PlantHolderComponent>(plant).Age = 100;
+            var atmosphere = Server.System<AtmosphereSystem>();
+            var air = atmosphere.GetTileMixture(_tray)!;
+            var hiveAir = atmosphere.GetTileMixture(_hive)!;
+            Assert.That(air, Is.Not.SameAs(hiveAir));
+            foreach (var mixture in new[] { air, hiveAir })
+            {
+                mixture.Temperature = Atmospherics.T20C;
+                mixture.SetMoles(Gas.Oxygen, Atmospherics.OxygenMolesStandard);
+                mixture.SetMoles(Gas.Nitrogen, Atmospherics.NitrogenMolesStandard);
+            }
+
+            var scouts = Server.System<BeeScoutSystem>();
+            hive.NextScoutTrip = Server.Timing.CurTime;
+            scouts.UpdateScouting((_hive, hive));
+            Assert.That(hive.KnownSources, Has.Count.EqualTo(1), "discovery is immediate with or without a viewer");
+
+            air.Temperature = 900;
+            var hives = Server.System<BeehiveSystem>();
+            Assert.That(hives.AirFor((_hive, hive), _hive), Is.EqualTo(BeehivePauseReason.None));
+            Assert.That(hives.AirFor((_hive, hive), _tray), Is.Not.EqualTo(BeehivePauseReason.None));
+            hive.VisitBudget = 1;
+            var source = hive.KnownSources[0];
+            source.NextVisit = Server.Timing.CurTime;
+            scouts.UpdateVisits((_hive, hive), 0);
+            Assert.That(hive.Nectar, Is.Zero);
+            Assert.That(hive.PendingForagers, Is.Empty);
+
+            air.Temperature = Atmospherics.T20C;
+            source.NextVisit = Server.Timing.CurTime;
+            scouts.UpdateVisits((_hive, hive), 0);
+            Assert.That(hive.Nectar, Is.EqualTo(hive.NectarPerVisit));
+
+            var flyer = errands.TrySpawnForager((_hive, hive), position, _tray);
+            Assert.That(flyer, Is.Not.Null);
+            air.Temperature = 900;
+            errands.StartAct(flyer!.Value);
+            var errand = entities.GetComponent<BeeErrandComponent>(flyer.Value);
+            Assert.That(errand.Stage, Is.EqualTo(BeeErrandStage.Back));
+            Assert.That(errand.Act, Is.EqualTo(BeeErrandAct.None));
+            Assert.That(hive.Nectar, Is.EqualTo(hive.NectarPerVisit));
         });
     }
 
@@ -303,7 +369,7 @@ public sealed class BeeErrandTest : GameTest
             Server.System<DamageableSystem>().TryChangeDamage(_hive, new DamageSpecifier { DamageDict = { ["Blunt"] = 5 } });
             var guards = entities.EntityQueryEnumerator<BeehiveAngryBeeComponent>();
             Assert.That(guards.MoveNext(out var guard, out var defender), Is.True);
-            Assert.That(defender.Scout, Is.False);
+            Assert.That(defender?.Scout, Is.False);
             Assert.That(hive.OutBees, Is.EqualTo(2));
             Assert.That(hive.AngryOut, Is.EqualTo(1));
             Assert.That(hive.OutsideScout, Is.EqualTo(scout));

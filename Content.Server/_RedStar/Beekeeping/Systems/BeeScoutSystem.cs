@@ -15,10 +15,8 @@ using Robust.Shared.Timing;
 namespace Content.Server._RedStar.Beekeeping.Systems;
 
 /// <summary>
-/// The scout and the hive's known sources. When a trip is due the hive looks for trays with a living plant around it
-/// (<see cref="EntityLookupSystem"/>, a clear straight line from the hive), and the scout flies to the first one it
-/// found and back like a forager does; the hive learns the trays when it lands. The sources part keeps the known
-/// trays checked and sends the foragers out. Finding trays is all here; the flight is the bee's own, an NPC errand (<see cref="BeeErrandSystem"/>).
+/// Discovers plant sources on the colony's schedule. A visible scout can represent a discovery.
+/// The sources part checks availability and schedules visits.
 /// </summary>
 public sealed partial class BeeScoutSystem : EntitySystem
 {
@@ -33,8 +31,7 @@ public sealed partial class BeeScoutSystem : EntitySystem
     private readonly List<(EntityUid Tray, MapCoordinates Position, float Distance)> _candidates = [];
 
     /// <summary>
-    /// While the scout is home it flies out every so often; the pause between trips starts when it is back. A scout
-    /// that is taken out, lost or kept home by bad air is called back at once.
+    /// A scout discovers sources at intervals while counted at home. Visible trips follow that schedule.
     /// </summary>
     public void UpdateScouting(Entity<BeehiveComponent> hive)
     {
@@ -56,9 +53,6 @@ public sealed partial class BeeScoutSystem : EntitySystem
             return;
         }
 
-        if (_hive.ScoutFlying(comp))
-            return;
-
         if (comp.NextScoutTrip == TimeSpan.Zero)
         {
             comp.NextScoutTrip = comp.ScoutFirstTripNow
@@ -72,7 +66,8 @@ public sealed partial class BeeScoutSystem : EntitySystem
             return;
 
         var totals = _hive.GetHiveTotals(hive);
-        comp.NextScoutTrip = ScoutTrip(hive, totals) ? TimeSpan.Zero : now + RandomTrip(comp, totals.ScoutPause);
+        ScoutTrip(hive, totals);
+        comp.NextScoutTrip = now + RandomTrip(comp, totals.ScoutPause);
     }
 
     private TimeSpan RandomTrip(BeehiveComponent comp, float pause)
@@ -82,24 +77,18 @@ public sealed partial class BeeScoutSystem : EntitySystem
         return TimeSpan.FromSeconds((min + _random.NextDouble() * (max - min)) * pause);
     }
 
-    /// <summary>
-    /// The scout looks for trays it does not know yet and flies to the first of them. Returns false if it found none.
-    /// </summary>
-    private bool ScoutTrip(Entity<BeehiveComponent> hive, BeeTraitTotals totals)
+    private void ScoutTrip(Entity<BeehiveComponent> hive, BeeTraitTotals totals)
     {
         var finds = Math.Clamp(hive.Comp.ScoutFinds + totals.ScoutFinds, 1, 5);
         FindNewTrays(hive, finds, _found);
         if (_found.Count == 0)
-            return false;
+            return;
 
+        // Discovery is a colony action. Nearby observers may see the trip represented by an NPC.
+        Learn(hive, _found);
         var xform = Transform(hive);
-        if (!_errands.SomeoneWatching(xform.Coordinates))
-        {
-            Learn(hive, _found);
-            return false;
-        }
-
-        return _errands.TrySpawnScout(hive, xform, _found);
+        if (_errands.SomeoneWatching(xform.Coordinates) && _hive.AirFor(hive, _found[0]) == BeehivePauseReason.None)
+            _errands.TrySpawnScout(hive, xform, _found);
     }
 
     /// <summary>
@@ -161,20 +150,6 @@ public sealed partial class BeeScoutSystem : EntitySystem
         }
 
         return false;
-    }
-
-    /// <summary>
-    /// The scout is back: the hive learns every tray it saw that still checks out.
-    /// </summary>
-    public void LandScout(Entity<BeeErrandComponent> scout)
-    {
-        var hiveUid = scout.Comp.Hive;
-        if (TerminatingOrDeleted(hiveUid) || !TryComp<BeehiveComponent>(hiveUid, out var comp) || scout.Comp.Found is not { } found)
-            return;
-
-        if (!_hive.CompleteScoutFlight(comp, scout))
-            return;
-        Learn((hiveUid, comp), found);
     }
 
     /// <summary>

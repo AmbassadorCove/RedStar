@@ -6,7 +6,7 @@ using Robust.Shared.Map;
 namespace Content.Server._RedStar.Beekeeping.Components;
 
 /// <summary>
-/// A bee out of its hive on an errand: a forager showing a visit, the scout bringing home what it found, a meat
+/// A bee out of its hive on an errand: a forager showing a visit, a scout representing a discovery, a meat
 /// colony's bee after a creature, a swarm or a lone queen on the way to a new home. It is an NPC: its HTN task
 /// (<c>BeeErrandCompound</c>) asks <see cref="BeeErrandSystem"/> where to fly next, flies there with the engine's
 /// pathfinding and steering, and then does what the errand wants at that stop. The colony's numbers do not wait for it:
@@ -69,12 +69,6 @@ public sealed partial class BeeErrandComponent : Component
 
     [ViewVariables]
     public bool PipedBack;
-
-    /// <summary>
-    /// The scout's trays: the hive learns them when it lands.
-    /// </summary>
-    [ViewVariables]
-    public List<EntityUid>? Found;
 
     /// <summary>
     /// What the bee is doing at its stop right now, which step of it, and when that step ends.

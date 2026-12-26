@@ -427,7 +427,7 @@ public sealed partial class BeeErrandSystem : EntitySystem
     }
 
     /// <summary>
-    /// The bee went into its hive: the errand is over. A scout's findings become the hive's.
+    /// The bee went into its hive and completes the errand.
     /// </summary>
     private void EnterHive(Entity<BeeErrandComponent> bee)
     {
@@ -446,8 +446,8 @@ public sealed partial class BeeErrandSystem : EntitySystem
             return;
         }
 
-        if (bee.Comp.Kind == BeeErrandKind.Scout)
-            _scout.LandScout(bee);
+        if (bee.Comp.Kind == BeeErrandKind.Scout && TryComp<BeehiveComponent>(bee.Comp.Hive, out var scoutHive))
+            _hive.CompleteScoutFlight(scoutHive, bee);
 
         var ev = new BeeErrandHomeEvent(bee.Comp.Hive);
         RaiseLocalEvent(bee, ref ev);

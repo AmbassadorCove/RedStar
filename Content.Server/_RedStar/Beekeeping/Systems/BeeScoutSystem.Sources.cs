@@ -129,7 +129,7 @@ public sealed partial class BeeScoutSystem
         if (!ClearFlightPath(hiveMap, center, hive, source.Tray))
             return BeeSourceCheck.Inactive;
 
-        if (GetLivingPlant(tray) is not { } plantUid)
+        if (GetLivingPlant(tray) is not { } plantUid || _hive.AirFor(hive, source.Tray) != BeehivePauseReason.None)
             return BeeSourceCheck.Inactive;
 
         plant = _holderQuery.Comp(plantUid);
