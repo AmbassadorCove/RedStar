@@ -2,7 +2,9 @@ using System.Threading;
 using System.Threading.Tasks;
 using Content.Server._RedStar.Beekeeping.Systems;
 using Content.Server.NPC;
+using Content.Server.NPC.HTN;
 using Content.Server.NPC.HTN.PrimitiveTasks;
+using Robust.Shared.Map;
 
 namespace Content.Server._RedStar.Beekeeping.NPC;
 
@@ -12,6 +14,8 @@ namespace Content.Server._RedStar.Beekeeping.NPC;
 /// </summary>
 public sealed partial class BeeErrandTargetOperator : HTNOperator
 {
+    private const string FlightLegKey = "BeeErrandFlightLeg";
+
     [Dependency] private BeeErrandSystem _errands = default!;
 
     [DataField]
@@ -24,13 +28,28 @@ public sealed partial class BeeErrandTargetOperator : HTNOperator
         CancellationToken cancelToken)
     {
         var owner = blackboard.GetValue<EntityUid>(NPCBlackboard.Owner);
-        if (!_errands.TryGetNextStop(owner, out var coordinates, out var range))
+        if (!_errands.TryGetNextStop(owner, out var coordinates, out var range, out var leg))
             return (false, null);
 
         return (true, new Dictionary<string, object>
         {
             { TargetKey, coordinates },
             { RangeKey, range },
+            { FlightLegKey, leg },
         });
+    }
+
+    public override HTNOperatorStatus Update(NPCBlackboard blackboard, float frameTime)
+    {
+        return _errands.BeginLeg(blackboard.GetValue<EntityUid>(NPCBlackboard.Owner),
+            blackboard.GetValue<EntityCoordinates>(TargetKey),
+            blackboard.GetValue<BeeErrandSystem.FlightLeg>(FlightLegKey))
+            ? HTNOperatorStatus.Finished
+            : HTNOperatorStatus.Failed;
+    }
+
+    public override void TaskShutdown(NPCBlackboard blackboard, HTNOperatorStatus status)
+    {
+        blackboard.Remove<BeeErrandSystem.FlightLeg>(FlightLegKey);
     }
 }

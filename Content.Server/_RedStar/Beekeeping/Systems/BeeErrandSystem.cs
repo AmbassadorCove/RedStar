@@ -11,7 +11,6 @@ using Content.Shared._RedStar.Beekeeping.Visuals;
 using Content.Shared.Movement.Components;
 using Content.Shared.Movement.Systems;
 using Content.Shared.Popups;
-using Content.Shared.Tools.Systems;
 using Robust.Shared.Configuration;
 using Robust.Shared.Containers;
 using Robust.Shared.Map;
@@ -47,7 +46,6 @@ public sealed partial class BeeErrandSystem : EntitySystem
     [Dependency] private SharedTransformSystem _transform = default!;
     [Dependency] private BeeSwarmSystem _swarms = default!;
     [Dependency] private BeeVentSystem _vents = default!;
-    [Dependency] private WeldableSystem _weldable = default!;
 
     private const float DefaultShrinkTime = 0.6f;
 
@@ -98,72 +96,88 @@ public sealed partial class BeeErrandSystem : EntitySystem
 
     #region The way
 
+    internal readonly record struct FlightLeg(BeeErrandStage Stage, EntityUid? Vent);
+
     /// <summary>
-    /// Where the bee flies next and how close it has to get. False when there is nowhere to go: the hive is gone or the
-    /// bee has nothing left to do on the way out.
+    /// Resolves the next stop without changing the route, appearance or a carried queen's lifetime.
     /// </summary>
-    public bool TryGetNextStop(EntityUid uid, out EntityCoordinates coordinates, out float range)
+    internal bool TryGetNextStop(EntityUid uid, out EntityCoordinates coordinates, out float range, out FlightLeg leg)
     {
         coordinates = default;
         range = 0f;
-        if (!TryComp<BeeErrandComponent>(uid, out var errand) || errand.Ended || errand.Act != BeeErrandAct.None)
+        leg = default;
+        if (!TryComp<BeeErrandComponent>(uid, out var errand) || errand.Ended ||
+            errand.Act != BeeErrandAct.None || EntityManager.IsQueuedForDeletion(uid))
             return false;
 
+        var vent = VentToEnter(errand);
+        if (vent != null && !_vents.Connected(errand.VentEntry, errand.VentExit))
+            vent = null;
+
+        leg = new FlightLeg(errand.Stage, vent);
         range = errand.StopRange;
-        EntityUid? stop;
         if (errand.Stage == BeeErrandStage.Out)
         {
-            if (errand.VentEntry != null && !errand.PipedOut)
-            {
-                stop = OpenVent(errand.VentEntry);
-                if (stop == null)
-                    ClearRoute(uid, errand);
-            }
+            if (vent is { } entry)
+                coordinates = Transform(entry).Coordinates;
+            else if (errand.Target is { } target && !TerminatingOrDeleted(target))
+                coordinates = Transform(_scout.StorageOf(target) ?? target).Coordinates;
             else
-            {
-                stop = null;
-            }
-
-            if (stop == null && errand.Target is { } target && !TerminatingOrDeleted(target))
-                stop = target;
-
-            if (stop == null)
             {
                 coordinates = errand.Spot ?? Transform(uid).Coordinates;
                 range = errand.Spot == null ? float.MaxValue : errand.StopRange;
-                Face(uid, coordinates);
-                return true;
-            }
-        }
-        else
-        {
-            if (TerminatingOrDeleted(errand.Hive) || _container.IsEntityInContainer(errand.Hive) && _scout.StorageOf(errand.Hive) == null)
-                return false;
-
-            stop = null;
-            if (errand.VentExit != null && errand.PipedOut && !errand.PipedBack)
-            {
-                stop = OpenVent(errand.VentExit);
-                if (stop == null)
-                    ClearRoute(uid, errand);
             }
 
-            if (stop == null)
-            {
-                stop = errand.Hive;
-                range = HomeRange;
-            }
+            return true;
         }
 
-        // A locker a wild hive sits in is flown to, not the hive inside it.
-        coordinates = Transform(_scout.StorageOf(stop) ?? stop.Value).Coordinates;
-        Face(uid, coordinates);
+        if (HomeStop(errand) is not { } home)
+            return false;
+
+        coordinates = Transform(vent ?? home).Coordinates;
+        if (vent == null)
+            range = HomeRange;
         return true;
     }
 
-    private EntityUid? OpenVent(EntityUid? vent)
+    /// <summary>
+    /// Commits the accepted HTN leg before steering starts. A route can change while pathfinding is pending.
+    /// </summary>
+    internal bool BeginLeg(EntityUid uid, EntityCoordinates plannedCoordinates, FlightLeg plannedLeg)
     {
-        return vent is { } uid && !TerminatingOrDeleted(uid) && !_weldable.IsWelded(uid) ? uid : null;
+        if (!TryGetNextStop(uid, out var coordinates, out _, out var currentLeg) || currentLeg.Stage != plannedLeg.Stage)
+            return false;
+
+        var errand = Comp<BeeErrandComponent>(uid);
+        if (VentToEnter(errand) != null && currentLeg.Vent == null)
+            ClearRoute(uid, errand);
+
+        // A newly closed or opened vent invalidates the path computed for the other stop.
+        // Ordinary targets may move; their arrival checks still decide whether the action can proceed.
+        if (currentLeg.Vent != plannedLeg.Vent || currentLeg.Vent != null && !coordinates.Equals(plannedCoordinates))
+            return false;
+
+        Face(uid, plannedCoordinates);
+        return true;
+    }
+
+    private static EntityUid? VentToEnter(BeeErrandComponent errand)
+    {
+        if (errand.Stage == BeeErrandStage.Out)
+            return errand.PipedOut ? null : errand.VentEntry;
+
+        return errand.PipedOut && !errand.PipedBack ? errand.VentExit : null;
+    }
+
+    private EntityUid? HomeStop(BeeErrandComponent errand)
+    {
+        if (TerminatingOrDeleted(errand.Hive))
+            return null;
+
+        if (_container.IsEntityInContainer(errand.Hive))
+            return _scout.StorageOf(errand.Hive);
+
+        return errand.Hive;
     }
 
     private void ClearRoute(EntityUid uid, BeeErrandComponent errand)
@@ -235,33 +249,20 @@ public sealed partial class BeeErrandSystem : EntitySystem
         _physics.SetLinearVelocity(uid, Vector2.Zero);
 
         var bee = new Entity<BeeErrandComponent>(uid, errand);
-        if (errand.Stage == BeeErrandStage.Out)
+        if (VentToEnter(errand) is { } vent)
         {
-            if (errand.VentEntry != null && !errand.PipedOut)
-            {
-                if (errand.VentEntry is { } entry && _vents.Connected(entry, errand.VentExit))
-                    DiveInto(bee, BeeErrandAct.Pipe, entry);
-                else
-                    ClearRoute(uid, errand);
-
-                return;
-            }
-
-            Arrive(bee);
-            return;
-        }
-
-        if (errand.VentExit != null && errand.PipedOut && !errand.PipedBack)
-        {
-            if (errand.VentExit is { } exit && _vents.Connected(exit, errand.VentEntry))
-                DiveInto(bee, BeeErrandAct.Pipe, exit);
+            if (_vents.Connected(errand.VentEntry, errand.VentExit))
+                DiveInto(bee, BeeErrandAct.Pipe, vent);
             else
                 ClearRoute(uid, errand);
 
             return;
         }
 
-        DiveInto(bee, BeeErrandAct.Enter, _scout.StorageOf(errand.Hive) ?? errand.Hive);
+        if (errand.Stage == BeeErrandStage.Out)
+            Arrive(bee);
+        else if (HomeStop(errand) is { } home)
+            DiveInto(bee, BeeErrandAct.Enter, home);
     }
 
     /// <summary>
