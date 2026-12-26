@@ -551,15 +551,7 @@ public sealed partial class AngryBeehiveSystem : EntitySystem
                 _proofThisSweep.Add(target.Owner, proof);
             }
 
-            var ignored = _faction.IsIgnored(bee.AsNullable(), target);
-            if (proof && !ignored)
-            {
-                _faction.IgnoreEntity(bee.AsNullable(), target.Owner);
-            }
-            else if (!proof && ignored)
-            {
-                _faction.UnignoreEntity(bee.AsNullable(), target);
-            }
+            _faction.SetTemporaryIgnore<AngryBeehiveSystem>(bee, target, proof);
         }
     }
 

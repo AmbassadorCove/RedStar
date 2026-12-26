@@ -31,6 +31,14 @@ public sealed partial class NpcFactionSystem
             if (_trackerQuery.TryComp(uid, out var tracker))
                 tracker.Entities.Remove(ent);
         }
+
+        // RS14-start
+        foreach (var uid in ent.Comp.TemporaryIgnores.Keys)
+        {
+            if (_trackerQuery.TryComp(uid, out var tracker))
+                tracker.Entities.Remove(ent);
+        }
+        // RS14-end
     }
 
     private void OnTrackerShutdown(Entity<FactionExceptionTrackerComponent> ent, ref ComponentShutdown args)
@@ -41,6 +49,7 @@ public sealed partial class NpcFactionSystem
                 continue;
 
             exception.Ignored.Remove(ent);
+            exception.TemporaryIgnores.Remove(ent); // RS14
             exception.Hostiles.Remove(ent);
         }
     }
@@ -53,7 +62,7 @@ public sealed partial class NpcFactionSystem
         if (!Resolve(ent, ref ent.Comp, false))
             return false;
 
-        return ent.Comp.Ignored.Contains(target);
+        return ent.Comp.Ignored.Contains(target) || ent.Comp.TemporaryIgnores.ContainsKey(target); // RS14
     }
 
     /// <summary>
@@ -81,20 +90,33 @@ public sealed partial class NpcFactionSystem
 
     // RS14-start
     /// <summary>
-    /// Makes an entity that was ignored attackable again, if it was ignored.
+    /// Sets an exclusion owned by one system without changing independently owned exclusions.
     /// </summary>
-    public void UnignoreEntity(Entity<FactionExceptionComponent?> ent, EntityUid target)
+    public void SetTemporaryIgnore<TSource>(Entity<FactionExceptionComponent> ent, EntityUid target, bool ignored)
+        where TSource : EntitySystem
     {
-        if (!Resolve(ent, ref ent.Comp, false))
+        if (ignored)
+        {
+            if (!ent.Comp.TemporaryIgnores.TryGetValue(target, out var sources))
+            {
+                sources = new HashSet<Type>();
+                ent.Comp.TemporaryIgnores.Add(target, sources);
+            }
+
+            if (sources.Add(typeof(TSource)))
+                EnsureComp<FactionExceptionTrackerComponent>(target).Entities.Add(ent);
+
+            return;
+        }
+
+        if (!ent.Comp.TemporaryIgnores.TryGetValue(target, out var existing) || !existing.Remove(typeof(TSource)) ||
+            existing.Count != 0)
             return;
 
-        if (!ent.Comp.Ignored.Remove(target) || !_trackerQuery.TryComp(target, out var tracker))
-            return;
-
-        if (ent.Comp.Hostiles.Contains(target))
-            return;
-
-        tracker.Entities.Remove(ent);
+        ent.Comp.TemporaryIgnores.Remove(target);
+        if (!ent.Comp.Ignored.Contains(target) && !ent.Comp.Hostiles.Contains(target) &&
+            _trackerQuery.TryComp(target, out var tracker))
+            tracker.Entities.Remove(ent);
     }
     // RS14-end
 
@@ -133,7 +155,10 @@ public sealed partial class NpcFactionSystem
         if (!ent.Comp.Hostiles.Remove(target) || !_trackerQuery.TryComp(target, out var tracker))
             return;
 
-        tracker.Entities.Remove(ent);
+        // RS14-start
+        if (!IsIgnored(ent, target))
+            tracker.Entities.Remove(ent);
+        // RS14-end
     }
 
     /// <summary>

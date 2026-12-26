@@ -139,8 +139,10 @@ public sealed class AngryBeehiveTest : GameTest
     /// <summary>
     /// Angry bees do not go for a person in a sealed suit and helmet, and go for them again once the helmet is off.
     /// </summary>
-    [Test]
-    public async Task SealedPeopleAreLeftAlone()
+    [TestCase(0)]
+    [TestCase(1)]
+    [TestCase(2)]
+    public async Task SealedPeopleAreLeftAlone(int independentIgnoreTiming)
     {
         var server = Server;
         var map = await Pair.CreateTestMap();
@@ -161,6 +163,8 @@ public sealed class AngryBeehiveTest : GameTest
             human = server.EntMan.SpawnEntity("MobHuman", map.GridCoords);
             bee = server.EntMan.SpawnEntity("MobBeehiveAngryBee", map.GridCoords);
             faction.AggroEntity(bee, human);
+            if (independentIgnoreTiming == 1)
+                faction.IgnoreEntity(bee, human);
             var suit = server.EntMan.SpawnEntity("ClothingOuterSuitEmergency", map.GridCoords);
             var helmet = server.EntMan.SpawnEntity("ClothingHeadHelmetEVA", map.GridCoords);
             Assert.That(inventory.TryEquip(human, suit, "outerClothing", force: true));
@@ -174,6 +178,8 @@ public sealed class AngryBeehiveTest : GameTest
             Assert.That(faction.IsIgnored(bee, human), "a sealed person is ignored");
             Assert.That(faction.GetHostiles(bee), Does.Contain(human), "temporary protection keeps the original hostility");
             Assert.That(faction.GetNearbyHostiles(bee, 10f), Does.Not.Contain(human));
+            if (independentIgnoreTiming == 2)
+                faction.IgnoreEntity(bee, human);
             Assert.That(inventory.TryUnequip(human, "head", out _, force: true));
         });
 
@@ -181,10 +187,14 @@ public sealed class AngryBeehiveTest : GameTest
 
         await server.WaitAssertion(() =>
         {
-            Assert.That(faction.IsIgnored(bee, human), Is.False, "no longer ignored without the helmet");
+            Assert.That(faction.IsIgnored(bee, human), Is.EqualTo(independentIgnoreTiming != 0), "removing protection releases only the bee system’s exclusion");
             Assert.That(server.EntMan.Deleted(bee), Is.False, "the bee must survive both equipment changes");
-            Assert.That(faction.GetNearbyHostiles(bee, 10f), Does.Contain(human));
+            if (independentIgnoreTiming == 0)
+                Assert.That(faction.GetNearbyHostiles(bee, 10f), Does.Contain(human));
+            else
+                Assert.That(faction.GetNearbyHostiles(bee, 10f), Does.Not.Contain(human));
             server.EntMan.DeleteEntity(human);
+            Assert.That(faction.IsIgnored(bee, human), Is.False);
             Assert.That(faction.GetHostiles(bee), Does.Not.Contain(human), "the tracker still removes a deleted target");
         });
     }

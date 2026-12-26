@@ -16,6 +16,11 @@ public sealed partial class FactionExceptionComponent : Component
     [DataField]
     public HashSet<EntityUid> Ignored = new();
 
+    // RS14-start
+    // Temporary exclusions are owned independently of the ordinary faction ignore list.
+    public readonly Dictionary<EntityUid, HashSet<Type>> TemporaryIgnores = new();
+    // RS14-end
+
     /// <summary>
     /// Collection of entities that this NPC will attack, regardless of faction.
     /// </summary>
