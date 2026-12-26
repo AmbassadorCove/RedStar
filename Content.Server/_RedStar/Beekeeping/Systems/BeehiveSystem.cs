@@ -187,7 +187,7 @@ public sealed partial class BeehiveSystem : SharedBeehiveSystem
         ent.Comp.Broken = true;
         ent.Comp.KnownSources.Clear();
         ent.Comp.PendingForagers.Clear();
-        _scout.RecallScout(ent.Comp);
+        RecallScout(ent.Comp);
         _errands.TrimForagers(ent.Comp, all: true);
 
         var ev = new BeehiveBrokenEvent(ent);
@@ -212,11 +212,9 @@ public sealed partial class BeehiveSystem : SharedBeehiveSystem
         }
 
         queen.NextFounding = Timing.CurTime + comp.LayInterval * comp.StartingBees;
-        comp.Bees = comp.StartingBees;
+        InitializeColony(ent, comp.StartingBees);
         comp.BeeProgress = 0f;
-        comp.ScoutState = BeeScoutState.Home;
         comp.ScoutReplaceAt = Timing.CurTime;
-        comp.ScoutFirstTripNow = true;
         UpdateAmbience(ent);
     }
 
@@ -271,7 +269,7 @@ public sealed partial class BeehiveSystem : SharedBeehiveSystem
         else
         {
             comp.NextScoutTrip = TimeSpan.Zero;
-            _scout.RecallScout(comp);
+            RecallScout(comp);
             comp.PendingForagers.Clear();
         }
 
@@ -357,49 +355,7 @@ public sealed partial class BeehiveSystem : SharedBeehiveSystem
             comp.AbandonAt = null;
         }
 
-        if (comp.ScoutState == BeeScoutState.Lost &&
-            now >= comp.ScoutReplaceAt &&
-            comp.Bees >= comp.ScoutReplaceMinBees)
-        {
-            comp.ScoutState = BeeScoutState.Home;
-            _errands.TrimForagers(comp);
-        }
-    }
-
-    /// <summary>
-    /// Takes one bee from home, a worker if there is one. If the last bee was the scout, the scout is lost.
-    /// </summary>
-    public bool RemoveHomeBee(Entity<BeehiveComponent> hive)
-    {
-        var comp = hive.Comp;
-        if (comp.Bees <= 0)
-            return false;
-
-        var scoutLeft = WorkersAtHome(comp) == 0 && comp.ScoutState == BeeScoutState.Home;
-        comp.Bees--;
-        _errands.TrimForagers(comp);
-        if (!scoutLeft)
-            return true;
-
-        _scout.RecallScout(comp);
-        comp.ScoutState = BeeScoutState.Lost;
-        comp.ScoutReplaceAt = Timing.CurTime;
-
-        return true;
-    }
-
-    /// <summary>
-    /// Takes one bee from home and counts it as outside the hive, like a bee taken out of it. The accounting of
-    /// <see cref="RemoveHomeBee"/> applies (a lost scout), and the caller then owns the bee: it must release it with
-    /// <see cref="ReleaseOutBee"/> or bring it back. Other systems go through this instead of touching the counters.
-    /// </summary>
-    public bool MoveHomeBeeOutside(Entity<BeehiveComponent> hive)
-    {
-        if (!RemoveHomeBee(hive))
-            return false;
-
-        hive.Comp.OutBees++;
-        return true;
+        TryReplaceScout(comp);
     }
 
     public void UpdateMaxBees(Entity<BeehiveComponent> hive)
@@ -441,8 +397,7 @@ public sealed partial class BeehiveSystem : SharedBeehiveSystem
             {
                 comp.BeeProgress -= beeCost;
                 comp.Bees++;
-                if (comp.ScoutState == BeeScoutState.Lost && Timing.CurTime >= comp.ScoutReplaceAt)
-                    comp.ScoutState = BeeScoutState.Home;
+                TryReplaceScout(comp);
                 var rate = Math.Max(traits.LayRate, 0.01f);
                 comp.NextLay = Timing.CurTime + comp.LayInterval / rate;
             }

@@ -644,11 +644,7 @@ public sealed partial class BeeSwarmSystem : EntitySystem
 
         // Insertion runs the founding check synchronously. A swarm already brings its workers.
         if (swarm.Comp.Bees > 0)
-        {
-            wildComp.Bees = swarm.Comp.Bees;
-            wildComp.ScoutState = BeeScoutState.Home;
-            wildComp.ScoutFirstTripNow = true;
-        }
+            _hive.InitializeColony((wild, wildComp), swarm.Comp.Bees);
 
         if (!_itemSlots.TryInsert(wild, wildComp.QueenSlot, queen, null))
         {

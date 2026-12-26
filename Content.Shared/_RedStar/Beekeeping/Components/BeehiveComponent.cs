@@ -307,12 +307,6 @@ public sealed partial class BeehiveComponent : Component
     [DataField]
     public EntProtoId AngryQueenPrototype = "MobBeehiveAngryQueen";
 
-    /// <summary>
-    /// The scout flying as an angry bee, if it is. Only one at a time. Server only.
-    /// </summary>
-    [ViewVariables]
-    public EntityUid? AngryScout;
-
     #endregion
 
     /// <summary>
@@ -338,6 +332,13 @@ public sealed partial class BeehiveComponent : Component
     /// </summary>
     [DataField]
     public BeeScoutState ScoutState;
+
+    /// <summary>
+    /// The entity that owns the scout's outside reserve, either a held bee or a defender.
+    /// A visual scout flight still counts at home.
+    /// </summary>
+    [ViewVariables]
+    public EntityUid? OutsideScout;
 
     /// <summary>
     /// When a lost scout may be replaced by a worker. Only meaningful while <see cref="ScoutState"/> is

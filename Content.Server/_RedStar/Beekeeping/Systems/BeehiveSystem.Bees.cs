@@ -6,6 +6,7 @@ using Content.Shared._RedStar.Beekeeping.Events;
 using Content.Shared.DoAfter;
 using Content.Shared.Hands.EntitySystems;
 using Content.Shared.Interaction;
+using Content.Shared.Mobs;
 using Robust.Shared.Spawners;
 
 namespace Content.Server._RedStar.Beekeeping.Systems;
@@ -135,18 +136,13 @@ public sealed partial class BeehiveSystem
             return;
         }
 
-        comp.Bees--;
-        comp.OutBees++;
-        if (args.Role == BeeRole.Scout)
+        if (item.Role != args.Role || !TryTakeBeeItem(ent, (bee, item)))
         {
-            comp.ScoutState = BeeScoutState.Outside;
-            _scout.RecallScout(comp);
+            Del(bee);
+            return;
         }
 
-        _errands.TrimForagers(comp);
-        item.SourceHive = ent;
         _queen.GiveTraits(ent, (bee, item));
-        item.CountedOutside = true;
 
         _hands.PickupOrDrop(args.User, bee);
         if (!_container.IsEntityInContainer(bee))
@@ -183,7 +179,9 @@ public sealed partial class BeehiveSystem
         string? reason = null;
 
         if (!bee.Comp.CountedOutside || bee.Comp.SourceHive != hive.Owner ||
-            hive.Comp.OutBees <= hive.Comp.AngryOut || TerminatingOrDeleted(bee) ||
+            hive.Comp.OutBees <= hive.Comp.AngryOut ||
+            bee.Comp.Role == BeeRole.Scout && hive.Comp.OutsideScout != bee.Owner ||
+            TerminatingOrDeleted(bee) ||
             EntityManager.IsQueuedForDeletion(bee))
             reason = "beekeeping-return-wrong-hive";
         else if (TerminatingOrDeleted(hive))
@@ -200,11 +198,9 @@ public sealed partial class BeehiveSystem
 
         var comp = hive.Comp;
         bee.Comp.CountedOutside = false;
-        ReleaseOutBee(hive);
-        comp.Bees++;
+        SettleOutsideBee(hive, bee, bee.Comp.Role == BeeRole.Scout, angry: false, returned: true, TimeSpan.Zero);
         if (bee.Comp.Role == BeeRole.Scout)
         {
-            comp.ScoutState = BeeScoutState.Home;
             MergeScoutMemory(hive, bee.Comp);
             if (bee.Comp.Worked)
                 comp.ScoutRestsUntil = Timing.CurTime + comp.WorkedRest;
@@ -289,12 +285,27 @@ public sealed partial class BeehiveSystem
         ent.Comp.Expired = true;
     }
 
+    [SubscribeLocalEvent]
+    private void OnBeeDied(Entity<BeeItemComponent> ent, ref MobStateChangedEvent args)
+    {
+        if (args.NewMobState != MobState.Dead || !ent.Comp.CountedOutside)
+            return;
+
+        LoseBeeItem(ent);
+        QueueDel(ent);
+    }
+
     /// <summary>
     /// Any way the bee item goes away frees its reserve in the hive, once. A returned bee was uncounted before
     /// it was deleted, so this does nothing for it.
     /// </summary>
     [SubscribeLocalEvent]
     private void OnBeeTerminating(Entity<BeeItemComponent> ent, ref EntityTerminatingEvent args)
+    {
+        LoseBeeItem(ent);
+    }
+
+    private void LoseBeeItem(Entity<BeeItemComponent> ent)
     {
         if (!ent.Comp.CountedOutside)
             return;
@@ -308,30 +319,13 @@ public sealed partial class BeehiveSystem
             return;
         }
 
-        var hive = new Entity<BeehiveComponent>(hiveUid, comp);
-        ReleaseOutBee(hive);
-
-        if (ent.Comp.Role == BeeRole.Scout)
-        {
-            // A scout whose lifetime ran out is replaced at once; one killed earlier waits the full delay.
-            comp.ScoutState = BeeScoutState.Lost;
-            comp.ScoutReplaceAt = Timing.CurTime + (ent.Comp.Expired ? TimeSpan.Zero : comp.ScoutReplaceDelay);
-            if (ent.Comp.Expired && comp.Bees >= comp.ScoutReplaceMinBees)
-                comp.ScoutState = BeeScoutState.Home;
-        }
-
-    }
-
-    public void ReleaseOutBee(Entity<BeehiveComponent> hive)
-    {
-        if (hive.Comp.OutBees <= 0)
-        {
-            Log.Warning($"{ToPrettyString(hive)} released a bee from outside while counting none outside.");
-            hive.Comp.OutBees = 0;
-            return;
-        }
-
-        hive.Comp.OutBees--;
+        var scout = ent.Comp.Role == BeeRole.Scout;
+        // Natural expiry releases the role immediately. An early loss keeps the configured delay.
+        var replaceImmediately = scout && comp.OutsideScout == ent.Owner && ent.Comp.Expired;
+        var delay = replaceImmediately ? TimeSpan.Zero : comp.ScoutReplaceDelay;
+        SettleOutsideBee((hiveUid, comp), ent, scout, angry: false, returned: false, delay);
+        if (replaceImmediately)
+            TryReplaceScout(comp);
     }
 
     #endregion

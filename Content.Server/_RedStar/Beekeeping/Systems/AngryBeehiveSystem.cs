@@ -59,7 +59,6 @@ public sealed partial class AngryBeehiveSystem : EntitySystem
     [Dependency] private BeeQueenSystem _queen = default!;
     [Dependency] private SharedSolutionContainerSystem _solutions = default!;
     [Dependency] private IPrototypeManager _proto = default!;
-    [Dependency] private BeeScoutSystem _scout = default!;
     [Dependency] private ISharedAdminLogManager _adminLog = default!;
     [Dependency] private BeehiveSystem _hive = default!;
     [Dependency] private Content.Shared.StatusEffect.StatusEffectsSystem _status = default!;
@@ -176,7 +175,6 @@ public sealed partial class AngryBeehiveSystem : EntitySystem
 
             // A guarded scout stays behind until the workers are out.
             var scout = comp.ScoutState == BeeScoutState.Home && SharedBeehiveSystem.ScoutsAtHome(comp) > 0 &&
-                        (comp.AngryScout == null || TerminatingOrDeleted(comp.AngryScout.Value)) &&
                         (!guarded || SharedBeehiveSystem.WorkersAtHome(comp) == 0);
             var bee = SpawnAttachedTo(scout ? comp.AngryScoutPrototype : comp.AngryBeePrototype, xform.Coordinates);
             if (!TryComp<BeehiveAngryBeeComponent>(bee, out var angry))
@@ -189,18 +187,10 @@ public sealed partial class AngryBeehiveSystem : EntitySystem
                 ? TimeSpan.FromSeconds(fierce.AngryLifetime)
                 : angry.Lifetime);
 
-            angry.Hive = hive;
-            angry.Scout = scout;
-            angry.Counted = true;
-            comp.Bees--;
-            comp.OutBees++;
-            comp.AngryOut++;
-
-            if (scout)
+            if (!_hive.TryReleaseDefender(hive, (bee, angry), scout))
             {
-                comp.ScoutState = BeeScoutState.Outside;
-                comp.AngryScout = bee;
-                _scout.RecallScout(comp);
+                Del(bee);
+                break;
             }
 
             GiveAngryPayload(hive, (bee, angry));
@@ -213,7 +203,6 @@ public sealed partial class AngryBeehiveSystem : EntitySystem
         if (released > 0)
         {
             _hive.UpdateAmbience(hive);
-            _errands.TrimForagers(comp);
             _queen.Reveal(hive, BeeTraitReveal.Anger);
         }
 
@@ -304,7 +293,8 @@ public sealed partial class AngryBeehiveSystem : EntitySystem
     [SubscribeLocalEvent]
     private void OnAngryBeeHome(Entity<BeehiveAngryBeeComponent> ent, ref BeeErrandHomeEvent args)
     {
-        EndAngryBee(ent, true);
+        if (args.Hive == ent.Comp.Hive)
+            _hive.EndDefender(ent, returned: true);
     }
 
     [SubscribeLocalEvent]
@@ -313,53 +303,14 @@ public sealed partial class AngryBeehiveSystem : EntitySystem
         if (args.NewMobState != MobState.Dead)
             return;
 
-        EndAngryBee(ent, false);
+        _hive.EndDefender(ent, returned: false);
         QueueDel(ent);
     }
 
     [SubscribeLocalEvent]
     private void OnAngryBeeTerminating(Entity<BeehiveAngryBeeComponent> ent, ref EntityTerminatingEvent args)
     {
-        EndAngryBee(ent, false);
-    }
-
-    /// <summary>
-    /// Closes the bee's count in its hive once: back home alive, or lost.
-    /// </summary>
-    private void EndAngryBee(Entity<BeehiveAngryBeeComponent> ent, bool home)
-    {
-        if (!ent.Comp.Counted)
-            return;
-
-        ent.Comp.Counted = false;
-        if (ent.Comp.Hive is not { } hiveUid ||
-            TerminatingOrDeleted(hiveUid) ||
-            !TryComp<BeehiveComponent>(hiveUid, out var comp))
-        {
-            return;
-        }
-
-        var hive = new Entity<BeehiveComponent>(hiveUid, comp);
-        _hive.ReleaseOutBee(hive);
-        comp.AngryOut = Math.Max(0, comp.AngryOut - 1);
-        if (home)
-            comp.Bees++;
-
-        if (ent.Comp.Scout)
-        {
-            comp.AngryScout = null;
-            if (home)
-            {
-                comp.ScoutState = BeeScoutState.Home;
-            }
-            else
-            {
-                comp.ScoutState = BeeScoutState.Lost;
-                comp.ScoutReplaceAt = _timing.CurTime + comp.ScoutReplaceDelay;
-            }
-        }
-
-        _hive.UpdateAmbience(hive);
+        _hive.EndDefender(ent, returned: false);
     }
 
     /// <summary>
@@ -434,7 +385,7 @@ public sealed partial class AngryBeehiveSystem : EntitySystem
     [SubscribeLocalEvent]
     private void OnHiveTerminating(Entity<BeehiveComponent> ent, ref EntityTerminatingEvent args)
     {
-        _scout.RecallScout(ent.Comp);
+        _hive.RecallScout(ent.Comp);
         _errands.TrimForagers(ent.Comp, all: true);
         if (ent.Comp.Broken || ent.Comp.Bees <= 0)
             return;

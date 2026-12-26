@@ -44,7 +44,7 @@ public sealed partial class BeeScoutSystem : EntitySystem
         // A meat colony has no scout: its workers find their own targets.
         if (comp.Diet == BeehiveDiet.Meat)
         {
-            RecallScout(comp);
+            _hive.RecallScout(comp);
             comp.NextScoutTrip = TimeSpan.Zero;
             return;
         }
@@ -52,11 +52,11 @@ public sealed partial class BeeScoutSystem : EntitySystem
         if (SharedBeehiveSystem.ScoutsAtHome(comp) <= 0)
         {
             comp.NextScoutTrip = TimeSpan.Zero;
-            RecallScout(comp);
+            _hive.RecallScout(comp);
             return;
         }
 
-        if (ScoutFlying(comp))
+        if (_hive.ScoutFlying(comp))
             return;
 
         if (comp.NextScoutTrip == TimeSpan.Zero)
@@ -172,10 +172,8 @@ public sealed partial class BeeScoutSystem : EntitySystem
         if (TerminatingOrDeleted(hiveUid) || !TryComp<BeehiveComponent>(hiveUid, out var comp) || scout.Comp.Found is not { } found)
             return;
 
-        if (comp.ScoutFlyer != scout.Owner)
+        if (!_hive.CompleteScoutFlight(comp, scout))
             return;
-
-        comp.ScoutFlyer = null;
         Learn((hiveUid, comp), found);
     }
 
@@ -200,32 +198,6 @@ public sealed partial class BeeScoutSystem : EntitySystem
                 source.NextVisit = now + comp.InactiveRecheck;
             }
         }
-    }
-
-    /// <summary>
-    /// The scout in the air is gone at once: it was taken out, lost or the hive stopped. Its findings are lost too.
-    /// </summary>
-    public void RecallScout(BeehiveComponent comp)
-    {
-        if (comp.ScoutFlyer is { } flyer && !TerminatingOrDeleted(flyer))
-            QueueDel(flyer);
-
-        comp.ScoutFlyer = null;
-    }
-
-    /// <summary>
-    /// True while this hive's scout is in the air.
-    /// </summary>
-    public bool ScoutFlying(BeehiveComponent comp)
-    {
-        if (comp.ScoutFlyer is not { } flyer)
-            return false;
-
-        if (!TerminatingOrDeleted(flyer))
-            return true;
-
-        comp.ScoutFlyer = null;
-        return false;
     }
 
     /// <summary>

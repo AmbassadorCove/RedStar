@@ -172,6 +172,31 @@ public sealed class BeeRulesTest : GameTest
         Assert.That(await Colony(), Is.EqualTo(first + 1), "the second bee a minute after the first");
     }
 
+    [TestCase(2, BeeScoutState.Home)]
+    [TestCase(3, BeeScoutState.Lost)]
+    public async Task BirthRespectsScoutReplacementMinimum(int minimum, BeeScoutState expected)
+    {
+        await Build();
+        await Server.WaitPost(() =>
+        {
+            var hive = Server.EntMan.GetComponent<BeehiveComponent>(_hive);
+            hive.Bees = 1;
+            hive.ScoutState = BeeScoutState.Lost;
+            hive.ScoutReplaceAt = Server.Timing.CurTime;
+            hive.ScoutReplaceMinBees = minimum;
+            hive.Nectar = hive.MaxNectar;
+            hive.NextScoutTrip = TimeSpan.MaxValue;
+        });
+
+        await RunSeconds(2);
+        await Server.WaitAssertion(() =>
+        {
+            var hive = Server.EntMan.GetComponent<BeehiveComponent>(_hive);
+            Assert.That(hive.Bees, Is.EqualTo(2), "the queen laid one bee");
+            Assert.That(hive.ScoutState, Is.EqualTo(expected));
+        });
+    }
+
     /// <summary>
     /// Правило: яйцо матки появляется, когда колония полная уже 3 минуты, и не раньше.
     /// </summary>

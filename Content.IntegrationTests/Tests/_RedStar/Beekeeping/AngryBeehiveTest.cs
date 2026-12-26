@@ -95,7 +95,7 @@ public sealed class AngryBeehiveTest : GameTest
             {
                 Assert.That(comp.AngryOut, Is.EqualTo(3));
                 Assert.That(comp.Bees, Is.EqualTo(2));
-                Assert.That(comp.AngryScout, Is.Not.Null);
+                Assert.That(comp.OutsideScout, Is.Not.Null);
                 Assert.That(comp.ScoutState, Is.EqualTo(BeeScoutState.Outside));
             });
         });

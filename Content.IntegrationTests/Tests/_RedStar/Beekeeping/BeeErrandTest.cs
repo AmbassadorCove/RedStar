@@ -2,13 +2,22 @@
 using System.Collections.Generic;
 using Content.IntegrationTests.Fixtures;
 using Content.Server._RedStar.Beekeeping.Components;
+using Content.Server._RedStar.Beekeeping.Events;
 using Content.Server._RedStar.Beekeeping.Systems;
 using Content.Server.Atmos.EntitySystems;
 using Content.Shared._RedStar.Beekeeping.Components;
 using Content.Shared._RedStar.Beekeeping.Data;
+using Content.Shared._RedStar.Beekeeping.Events;
+using Content.Shared.DoAfter;
+using Content.Shared.Damage;
+using Content.Shared.Damage.Systems;
+using Content.Shared.Mobs;
+using Content.Shared.Mobs.Systems;
+using Robust.Shared.Spawners;
 using Content.Shared.Atmos;
 using Content.Shared.Botany.Systems;
 using Content.Shared.CCVar;
+using Content.Shared.Containers.ItemSlots;
 using Content.Shared.Hands.EntitySystems;
 using Robust.Shared.Configuration;
 using Robust.Shared.GameObjects;
@@ -205,7 +214,7 @@ public sealed class BeeErrandTest : GameTest
             Assert.That(Server.System<BeeErrandSystem>().TrySpawnScout((_hive, hive), position, [_tray]), Is.True);
             var flyer = hive.ScoutFlyer!.Value;
             if (recall)
-                Server.System<BeeScoutSystem>().RecallScout(hive);
+                Server.System<BeehiveSystem>().RecallScout(hive);
             else
                 entities.DeleteEntity(flyer);
         });
@@ -217,6 +226,194 @@ public sealed class BeeErrandTest : GameTest
             Assert.That(hive.Bees, Is.EqualTo(recall ? 5 : 4));
             Assert.That(hive.ScoutState, Is.EqualTo(recall ? BeeScoutState.Home : BeeScoutState.Lost));
         });
+    }
+
+    [Test]
+    public async Task RecallAfterScoutDeathDoesNotCancelTheLoss()
+    {
+        await Build(await Pair.CreateTestMap());
+        await Server.WaitAssertion(() =>
+        {
+            var entities = Server.EntMan;
+            var hive = entities.GetComponent<BeehiveComponent>(_hive);
+            var position = entities.GetComponent<TransformComponent>(_hive);
+            Assert.That(Server.System<BeeErrandSystem>().TrySpawnScout((_hive, hive), position, [_tray]), Is.True);
+
+            Server.System<MobStateSystem>().ChangeMobState(hive.ScoutFlyer!.Value, MobState.Dead);
+            Server.System<BeehiveSystem>().RecallScout(hive);
+        });
+
+        await RunTicksSync(3);
+        await Server.WaitAssertion(() =>
+        {
+            var hive = Server.EntMan.GetComponent<BeehiveComponent>(_hive);
+            Assert.That(hive.ScoutFlyer, Is.Null);
+            Assert.That(hive.Bees, Is.EqualTo(4));
+            Assert.That(hive.ScoutState, Is.EqualTo(BeeScoutState.Lost));
+        });
+    }
+
+    [Test]
+    public async Task ReplacingExpiredScoutCancelsSurplusForager()
+    {
+        await Build(await Pair.CreateTestMap());
+        await Server.WaitAssertion(() =>
+        {
+            var entities = Server.EntMan;
+            var hive = entities.GetComponent<BeehiveComponent>(_hive);
+            var position = entities.GetComponent<TransformComponent>(_hive);
+            hive.Bees = 3;
+            var scout = TakeScout(position.Coordinates);
+            Assert.That(hive.ScoutState, Is.EqualTo(BeeScoutState.Outside));
+            Assert.That(hive.OutBees, Is.EqualTo(1));
+            Assert.That(hive.Bees, Is.EqualTo(2));
+
+            var errands = Server.System<BeeErrandSystem>();
+            Assert.That(errands.TrySpawnForager((_hive, hive), position, _tray), Is.Not.Null);
+            Assert.That(errands.TrySpawnForager((_hive, hive), position, _tray), Is.Not.Null);
+
+            var expiry = new TimedDespawnEvent();
+            entities.EventBus.RaiseLocalEvent(scout, ref expiry);
+            entities.DeleteEntity(scout);
+            Assert.That(hive.OutBees, Is.Zero);
+            Assert.That(hive.ScoutState, Is.EqualTo(BeeScoutState.Home));
+            Assert.That(hive.Foragers, Has.Count.EqualTo(1));
+        });
+
+        await RunTicksSync(3);
+        await Server.WaitAssertion(() =>
+        {
+            var hive = Server.EntMan.GetComponent<BeehiveComponent>(_hive);
+            Assert.That(hive.Bees, Is.EqualTo(2), "the trimmed representation did not cost a worker");
+        });
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task ClosingGuardReserveKeepsTheBorrowedScout(bool returnGuard)
+    {
+        await Build(await Pair.CreateTestMap());
+        await Server.WaitAssertion(() =>
+        {
+            var entities = Server.EntMan;
+            var hive = entities.GetComponent<BeehiveComponent>(_hive);
+            var position = entities.GetComponent<TransformComponent>(_hive);
+            var scout = TakeScout(position.Coordinates);
+
+            Server.System<DamageableSystem>().TryChangeDamage(_hive, new DamageSpecifier { DamageDict = { ["Blunt"] = 5 } });
+            var guards = entities.EntityQueryEnumerator<BeehiveAngryBeeComponent>();
+            Assert.That(guards.MoveNext(out var guard, out var defender), Is.True);
+            Assert.That(defender.Scout, Is.False);
+            Assert.That(hive.OutBees, Is.EqualTo(2));
+            Assert.That(hive.AngryOut, Is.EqualTo(1));
+            Assert.That(hive.OutsideScout, Is.EqualTo(scout));
+            Assert.That(hive.Bees, Is.EqualTo(3));
+
+            if (!returnGuard)
+                Server.System<MobStateSystem>().ChangeMobState(guard, MobState.Dead);
+
+            var home = new BeeErrandHomeEvent(_hive);
+            entities.EventBus.RaiseLocalEvent(guard, ref home);
+            entities.EventBus.RaiseLocalEvent(guard, ref home);
+            entities.DeleteEntity(guard);
+            Assert.That(hive.Bees, Is.EqualTo(returnGuard ? 4 : 3));
+            Assert.That(hive.OutBees, Is.EqualTo(1));
+            Assert.That(hive.AngryOut, Is.Zero);
+            Assert.That(hive.ScoutState, Is.EqualTo(BeeScoutState.Outside));
+            Assert.That(hive.OutsideScout, Is.EqualTo(scout));
+
+            var hives = Server.System<BeehiveSystem>();
+            var item = entities.GetComponent<BeeItemComponent>(scout);
+            Assert.That(hives.TryReturnBee((_hive, hive), (scout, item), null), Is.True);
+            Assert.That(hives.TryReturnBee((_hive, hive), (scout, item), null), Is.False);
+            Assert.That(hive.OutBees, Is.Zero);
+            Assert.That(hive.OutsideScout, Is.Null);
+            Assert.That(hive.ScoutState, Is.EqualTo(BeeScoutState.Home));
+        });
+
+        await RunTicksSync(3);
+        await Server.WaitAssertion(() =>
+        {
+            var hive = Server.EntMan.GetComponent<BeehiveComponent>(_hive);
+            Assert.That(hive.OutBees, Is.Zero, "item deletion cannot settle the reserve a second time");
+            Assert.That(hive.Bees, Is.EqualTo(returnGuard ? 5 : 4));
+        });
+    }
+
+    [Test]
+    public async Task DeadHeldScoutCannotReturn()
+    {
+        await Build(await Pair.CreateTestMap());
+        await Server.WaitAssertion(() =>
+        {
+            var entities = Server.EntMan;
+            var hive = entities.GetComponent<BeehiveComponent>(_hive);
+            var position = entities.GetComponent<TransformComponent>(_hive);
+            var scout = TakeScout(position.Coordinates);
+            var item = entities.GetComponent<BeeItemComponent>(scout);
+
+            Server.System<MobStateSystem>().ChangeMobState(scout, MobState.Dead);
+            Assert.That(Server.System<BeehiveSystem>().TryReturnBee((_hive, hive), (scout, item), null), Is.False);
+            Assert.That(hive.OutBees, Is.Zero);
+            Assert.That(hive.Bees, Is.EqualTo(4));
+            Assert.That(hive.OutsideScout, Is.Null);
+            Assert.That(hive.ScoutState, Is.EqualTo(BeeScoutState.Lost));
+            Assert.That(hive.ScoutReplaceAt, Is.EqualTo(Server.Timing.CurTime + hive.ScoutReplaceDelay));
+        });
+
+        await RunTicksSync(3);
+        await Server.WaitAssertion(() =>
+        {
+            var hive = Server.EntMan.GetComponent<BeehiveComponent>(_hive);
+            Assert.That(hive.OutBees, Is.Zero);
+            Assert.That(hive.Bees, Is.EqualTo(4));
+        });
+    }
+
+    [Test]
+    public async Task MovingQueenAndDeletingSourceHiveDoesNotTransferScoutReserve()
+    {
+        await Build(await Pair.CreateTestMap());
+        await Server.WaitAssertion(() =>
+        {
+            var entities = Server.EntMan;
+            var oldHive = entities.GetComponent<BeehiveComponent>(_hive);
+            var coords = entities.GetComponent<TransformComponent>(_hive).Coordinates;
+            var queen = entities.SpawnAttachedTo("BeeQueen", coords);
+            var slots = Server.System<ItemSlotsSystem>();
+            Assert.That(slots.TryInsert(_hive, oldHive.QueenSlot, queen, null));
+            var scout = TakeScout(coords);
+            var item = entities.GetComponent<BeeItemComponent>(scout);
+
+            var destination = entities.SpawnAttachedTo("Beehive", coords);
+            var newHive = entities.GetComponent<BeehiveComponent>(destination);
+            Assert.That(slots.TryEject(_hive, oldHive.QueenSlot, null, out _));
+            Assert.That(slots.TryInsert(destination, newHive.QueenSlot, queen, null));
+            var hives = Server.System<BeehiveSystem>();
+            var newBees = newHive.Bees;
+            Assert.That(hives.TryReturnBee((destination, newHive), (scout, item), null), Is.False);
+            Assert.That(oldHive.OutBees, Is.EqualTo(1));
+            Assert.That(oldHive.OutsideScout, Is.EqualTo(scout));
+
+            entities.DeleteEntity(_hive);
+            entities.DeleteEntity(scout);
+            Assert.That(newHive.OutBees, Is.Zero);
+            Assert.That(newHive.OutsideScout, Is.Null);
+            Assert.That(newHive.Bees, Is.EqualTo(newBees));
+        });
+    }
+
+    private EntityUid TakeScout(EntityCoordinates coordinates)
+    {
+        var entities = Server.EntMan;
+        var user = entities.SpawnAttachedTo("MobHuman", coordinates);
+        var take = new BeeTakeDoAfterEvent(BeeRole.Scout);
+        var args = new DoAfterArgs(entities, user, TimeSpan.Zero, take, _hive);
+        take.DoAfter = new Content.Shared.DoAfter.DoAfter(0, args, Server.Timing.CurTime);
+        entities.EventBus.RaiseLocalEvent(_hive, take);
+        var scout = Server.System<SharedHandsSystem>().GetActiveItem(user);
+        Assert.That(scout, Is.Not.Null);
+        return scout!.Value;
     }
 
     [Test]

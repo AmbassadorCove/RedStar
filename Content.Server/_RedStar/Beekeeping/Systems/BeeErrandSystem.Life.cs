@@ -87,25 +87,30 @@ public sealed partial class BeeErrandSystem
     /// </summary>
     private void Catch(Entity<BeeItemComponent> bee, Entity<BeeErrandComponent> errand, EntityUid holder)
     {
-        var hiveUid = errand.Comp.Hive;
-        // Forced container insertions can skip the pickup attempt. Never turn a visual
-        // forager into an extra uncounted item, or charge a second loss on deletion.
-        if (errand.Comp.Ended || errand.Comp.Kind == BeeErrandKind.Forage && !CanCatchForager(hiveUid))
+        // A forced insertion can skip the pickup attempt. Only an active forager can
+        // become a new item reserve; a returning item already has one.
+        if (errand.Comp.Ended || EntityManager.IsQueuedForDeletion(bee) ||
+            errand.Comp.Kind is not (BeeErrandKind.Forage or BeeErrandKind.Return))
         {
+            if (errand.Comp.Kind == BeeErrandKind.Scout &&
+                TryComp<BeehiveComponent>(errand.Comp.Hive, out var owner))
+                _hive.CompleteScoutFlight(owner, bee);
+
             End(errand);
             return;
         }
 
-        if (!TerminatingOrDeleted(hiveUid) && TryComp<BeehiveComponent>(hiveUid, out var comp))
+        if (errand.Comp.Kind == BeeErrandKind.Forage)
         {
-            comp.Foragers.Remove(bee);
-            var hive = new Entity<BeehiveComponent>(hiveUid, comp);
-            if (errand.Comp.Kind == BeeErrandKind.Forage && !bee.Comp.CountedOutside && _hive.MoveHomeBeeOutside(hive))
+            var hiveUid = errand.Comp.Hive;
+            if (TerminatingOrDeleted(hiveUid) || !TryComp<BeehiveComponent>(hiveUid, out var comp) ||
+                !comp.Foragers.Remove(bee) || !_hive.TryTakeBeeItem((hiveUid, comp), bee))
             {
-                bee.Comp.SourceHive = hive;
-                bee.Comp.CountedOutside = true;
-                _popup.PopupEntity(Loc.GetString("beekeeping-forager-caught"), holder, holder);
+                End(errand);
+                return;
             }
+
+            _popup.PopupEntity(Loc.GetString("beekeeping-forager-caught"), holder, holder);
         }
 
         errand.Comp.Ended = true;
@@ -149,38 +154,34 @@ public sealed partial class BeeErrandSystem
     [SubscribeLocalEvent]
     private void OnMobStateChanged(Entity<BeeErrandComponent> ent, ref MobStateChangedEvent args)
     {
-        if (args.NewMobState == MobState.Dead)
-            QueueDel(ent);
+        if (args.NewMobState != MobState.Dead)
+            return;
+
+        QueueDel(ent);
+        // Settle immediately so a recall or a trim in the same tick cannot undo the loss.
+        LoseErrand(ent);
     }
 
-    /// <summary>
-    /// A bee that goes without its errand being over (killed, lost in the pipes, out of time looking for its way) is a
-    /// worker the colony loses. The scout keeps its place; only what it found is lost. A swarm's bees left the colony when
-    /// it set off.
-    /// </summary>
     [SubscribeLocalEvent]
     private void OnTerminating(Entity<BeeErrandComponent> ent, ref EntityTerminatingEvent args)
+    {
+        LoseErrand(ent);
+    }
+
+    private void LoseErrand(Entity<BeeErrandComponent> ent)
     {
         if (ent.Comp.Ended || TerminatingOrDeleted(ent.Comp.Hive) || !TryComp<BeehiveComponent>(ent.Comp.Hive, out var hive))
             return;
 
         ent.Comp.Ended = true;
-        hive.Foragers.Remove(ent);
         if (ent.Comp.Kind is BeeErrandKind.Forage or BeeErrandKind.Hunt)
         {
-            if (SharedBeehiveSystem.WorkersAtHome(hive) > 0)
+            if (hive.Foragers.Remove(ent) && SharedBeehiveSystem.WorkersAtHome(hive) > 0)
                 _hive.RemoveHomeBee((ent.Comp.Hive, hive));
         }
-        else if (ent.Comp.Kind == BeeErrandKind.Scout && hive.ScoutFlyer == ent.Owner)
+        else if (ent.Comp.Kind == BeeErrandKind.Scout)
         {
-            // RecallScout clears this reference before queueing deletion. Only a genuine loss counts.
-            hive.ScoutFlyer = null;
-            if (SharedBeehiveSystem.ScoutsAtHome(hive) > 0)
-            {
-                hive.Bees--;
-                hive.ScoutState = BeeScoutState.Lost;
-                hive.ScoutReplaceAt = _timing.CurTime + hive.ScoutReplaceDelay;
-            }
+            _hive.LoseScoutFlight((ent.Comp.Hive, hive), ent);
         }
 
         var ev = new BeeErrandLostEvent(ent, ent.Comp.Hive, ent.Comp.Kind);

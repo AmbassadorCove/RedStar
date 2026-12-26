@@ -62,7 +62,7 @@ public sealed partial class BeekeepingClearCommand : LocalizedEntityCommands
                 continue;
 
             // Administrative removal must not release a new defence after the existing bees were cleared.
-            hive.Bees = 0;
+            _hive.ClearHomeBees(hive);
             if (EntityManager.TryQueueDeleteEntity(uid))
                 removed++;
         }

@@ -106,7 +106,7 @@ public sealed partial class BeeErrandSystem : EntitySystem
     {
         coordinates = default;
         range = 0f;
-        if (!TryComp<BeeErrandComponent>(uid, out var errand) || errand.Act != BeeErrandAct.None)
+        if (!TryComp<BeeErrandComponent>(uid, out var errand) || errand.Ended || errand.Act != BeeErrandAct.None)
             return false;
 
         range = errand.StopRange;
@@ -228,7 +228,7 @@ public sealed partial class BeeErrandSystem : EntitySystem
     /// </summary>
     public void StartAct(EntityUid uid)
     {
-        if (!TryComp<BeeErrandComponent>(uid, out var errand))
+        if (!TryComp<BeeErrandComponent>(uid, out var errand) || errand.Ended || EntityManager.IsQueuedForDeletion(uid))
             return;
 
         // Nothing steers the bee while it acts, so a flying body would keep drifting.
@@ -327,7 +327,8 @@ public sealed partial class BeeErrandSystem : EntitySystem
 
     public HTNOperatorStatus UpdateAct(EntityUid uid)
     {
-        if (!TryComp<BeeErrandComponent>(uid, out var errand) || TerminatingOrDeleted(uid))
+        if (!TryComp<BeeErrandComponent>(uid, out var errand) || errand.Ended ||
+            TerminatingOrDeleted(uid) || EntityManager.IsQueuedForDeletion(uid))
             return HTNOperatorStatus.Failed;
 
         var bee = new Entity<BeeErrandComponent>(uid, errand);

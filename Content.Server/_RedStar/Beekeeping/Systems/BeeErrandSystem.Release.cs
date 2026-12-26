@@ -99,7 +99,7 @@ public sealed partial class BeeErrandSystem
     /// </summary>
     public bool TrySpawnScout(Entity<BeehiveComponent> hive, TransformComponent hiveXform, List<EntityUid> found)
     {
-        if (found.Count == 0 || _scout.ScoutFlying(hive.Comp) ||
+        if (found.Count == 0 || _hive.ScoutFlying(hive.Comp) ||
             SharedBeehiveSystem.ScoutsAtHome(hive.Comp) <= 0 ||
             !AreaHasRoom(hiveXform.Coordinates) ||
             Release(hive, hiveXform, hive.Comp.ScoutPrototype, found[0], null, kind: BeeErrandKind.Scout) is not { } bee)
@@ -108,7 +108,7 @@ public sealed partial class BeeErrandSystem
         }
 
         Comp<BeeErrandComponent>(bee).Found = [..found];
-        hive.Comp.ScoutFlyer = bee;
+        _hive.TrackScoutFlight(hive.Comp, bee);
         return true;
     }
 
