@@ -482,6 +482,41 @@ public sealed class BeeErrandTest : GameTest
         return scout!.Value;
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task VisualFlightTimeoutDoesNotReduceTheColony(bool scout)
+    {
+        await Build(await Pair.CreateTestMap());
+        await Server.WaitAssertion(() =>
+        {
+            var entities = Server.EntMan;
+            var hive = entities.GetComponent<BeehiveComponent>(_hive);
+            var position = entities.GetComponent<TransformComponent>(_hive);
+            var errands = Server.System<BeeErrandSystem>();
+
+            EntityUid? flyer;
+            if (scout)
+            {
+                Assert.That(errands.TrySpawnScout((_hive, hive), position, [_tray]), Is.True);
+                flyer = hive.ScoutFlyer;
+            }
+            else
+            {
+                flyer = errands.TrySpawnForager((_hive, hive), position, _tray);
+            }
+
+            Assert.That(flyer, Is.Not.Null);
+            var expired = new TimedDespawnEvent();
+            entities.EventBus.RaiseLocalEvent(flyer!.Value, ref expired);
+            entities.DeleteEntity(flyer.Value);
+            Assert.That(hive.Bees, Is.EqualTo(5));
+            Assert.That(hive.OutBees, Is.Zero);
+            Assert.That(hive.ScoutState, Is.EqualTo(BeeScoutState.Home));
+            Assert.That(hive.ScoutFlyer, Is.Null);
+            Assert.That(hive.Foragers, Is.Empty);
+        });
+    }
+
     [Test]
     public async Task WithdrawingLastWorkerCancelsItsFlightWithoutLosingScout()
     {

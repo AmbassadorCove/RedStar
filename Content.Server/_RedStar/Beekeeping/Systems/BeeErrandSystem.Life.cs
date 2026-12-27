@@ -11,6 +11,7 @@ using Content.Shared.Damage.Systems;
 using Content.Shared.Item;
 using Content.Shared.Mobs;
 using Robust.Shared.Containers;
+using Robust.Shared.Spawners;
 
 namespace Content.Server._RedStar.Beekeeping.Systems;
 
@@ -160,6 +161,19 @@ public sealed partial class BeeErrandSystem
         QueueDel(ent);
         // Settle immediately so a recall or a trim in the same tick cannot undo the loss.
         LoseErrand(ent);
+    }
+
+    [SubscribeLocalEvent]
+    private void OnVisualFlightExpired(Entity<BeeErrandComponent> ent, ref TimedDespawnEvent args)
+    {
+        if (ent.Comp.Ended || ent.Comp.Kind is not (BeeErrandKind.Forage or BeeErrandKind.Scout))
+            return;
+
+        // A visual trip that could not finish does not undo the colony's simulated work or cost a bee.
+        if (ent.Comp.Kind == BeeErrandKind.Scout && TryComp<BeehiveComponent>(ent.Comp.Hive, out var hive))
+            _hive.CompleteScoutFlight(hive, ent);
+
+        End(ent);
     }
 
     [SubscribeLocalEvent]
