@@ -48,29 +48,6 @@ public sealed partial class MeatBeehiveSystem
     }
 
     /// <summary>
-    /// Meat hives on the map and meat swarms still flying to build one, not counting <paramref name="except"/>.
-    /// </summary>
-    public int CountMeatHives(EntityUid? map, EntityUid? except = null)
-    {
-        var count = 0;
-        var hives = EntityQueryEnumerator<BeehiveComponent, TransformComponent>();
-        while (hives.MoveNext(out _, out var hive, out var xform))
-        {
-            if (hive.Wild && hive.Diet == BeehiveDiet.Meat && xform.MapUid == map)
-                count++;
-        }
-
-        var swarms = EntityQueryEnumerator<BeeSwarmComponent, TransformComponent>();
-        while (swarms.MoveNext(out var swarmUid, out var swarm, out var xform))
-        {
-            if (swarmUid != except && !swarm.Scatter && swarm.Diet == BeehiveDiet.Meat && xform.MapUid == map)
-                count++;
-        }
-
-        return count;
-    }
-
-    /// <summary>
     /// Plants win with nothing around or with plants only, meat with creatures only. With both, <paramref name="roll"/>
     /// (0 to 1) picks by their share: the more creatures, the likelier meat.
     /// </summary>

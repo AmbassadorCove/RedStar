@@ -181,43 +181,6 @@ public sealed partial class BeehiveSystem : SharedBeehiveSystem
     }
 
     /// <summary>
-    /// A queen goes into a hive only while the map has room for one more hive with a queen.
-    /// </summary>
-    [SubscribeLocalEvent]
-    private void OnHiveInsertAttempt(Entity<BeehiveComponent> ent, ref ItemSlotInsertAttemptEvent args)
-    {
-        if (args.Cancelled || args.Slot.ID != ent.Comp.QueenSlot || !HasComp<BeeQueenComponent>(args.Item))
-            return;
-
-        if (HasRoomForQueen(ent))
-            return;
-
-        args.Cancelled = true;
-        if (args.User is { } user)
-            _popup.PopupEntity(Loc.GetString("beekeeping-queen-hive-limit"), ent, user);
-    }
-
-    /// <summary>
-    /// Whether a queen may go into this hive: the map has room for one more hive with a queen, this one not counted.
-    /// The same check that refuses her at the slot, so a flying queen can skip a hive that would turn her away.
-    /// </summary>
-    public bool HasRoomForQueen(Entity<BeehiveComponent> hive)
-        => HasRoomForQueenOnMap(Transform(hive).MapUid, hive.Owner);
-
-    public bool HasRoomForQueenOnMap(EntityUid? map, EntityUid? excludedHive = null)
-    {
-        var active = 0;
-        var query = EntityQueryEnumerator<BeehiveComponent, TransformComponent>();
-        while (query.MoveNext(out var uid, out var other, out var xform))
-        {
-            if (uid != excludedHive && xform.MapUid == map && GetQueen((uid, other)) != null)
-                active++;
-        }
-
-        return active < _cfg.GetCVar(BeekeepingCVars.ActiveHiveLimit);
-    }
-
-    /// <summary>
     /// A broken hive forgets its sources and calls its scout back; the rest of what it leaves is up to the systems
     /// that listen to <see cref="BeehiveBrokenEvent"/>.
     /// </summary>

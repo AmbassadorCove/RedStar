@@ -193,7 +193,7 @@ public sealed class WildBeehiveEventTest : GameTest
         await server.WaitAssertion(() =>
         {
             swarms.LandSwarm(eventSwarm);
-            Assert.That(swarms.CountWildHives(map.MapUid), Is.Zero);
+            Assert.That(server.System<BeehiveSystem>().CountWildHives(map.MapUid), Is.Zero);
         });
     }
 

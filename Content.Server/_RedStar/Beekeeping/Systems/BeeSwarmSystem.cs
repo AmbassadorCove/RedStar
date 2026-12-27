@@ -4,7 +4,6 @@ using Content.Server._RedStar.Beekeeping.Components;
 using Content.Server._RedStar.Beekeeping.Data;
 using Content.Server._RedStar.Beekeeping.Events;
 using Content.Server.Stack;
-using Content.Shared._RedStar.Beekeeping;
 using Content.Shared._RedStar.Beekeeping.Components;
 using Content.Shared._RedStar.Beekeeping.Data;
 using Content.Shared._RedStar.Beekeeping.Prototypes;
@@ -19,7 +18,6 @@ using Content.Shared.Random.Helpers;
 using Content.Shared.Stacks;
 using Content.Shared.Storage.Components;
 using Content.Shared.Storage.EntitySystems;
-using Robust.Shared.Configuration;
 using Robust.Shared.Containers;
 using Robust.Shared.Map;
 using Robust.Shared.Map.Components;
@@ -46,7 +44,6 @@ public sealed partial class BeeSwarmSystem : EntitySystem
     [Dependency] private ItemSlotsSystem _itemSlots = default!;
     [Dependency] private SharedContainerSystem _container = default!;
     [Dependency] private SharedMapSystem _map = default!;
-    [Dependency] private IConfigurationManager _cfg = default!;
     [Dependency] private BeehiveSystem _hive = default!;
     [Dependency] private BeeErrandSystem _errands = default!;
     [Dependency] private MeatBeehiveSystem _meat = default!;
@@ -74,7 +71,7 @@ public sealed partial class BeeSwarmSystem : EntitySystem
                comp.Bees >= Math.Max(1, comp.SwarmMinBees) &&
                Transform(hive).GridUid != null &&
                _hive.GetQueen(hive) != null &&
-               CountWildHives(Transform(hive).MapUid) < _cfg.GetCVar(BeekeepingCVars.WildHiveLimit);
+               _hive.CanFoundWildColony(Transform(hive).MapUid);
     }
 
     /// <summary>
@@ -111,7 +108,7 @@ public sealed partial class BeeSwarmSystem : EntitySystem
         var xform = Transform(hive);
         if (xform.GridUid is not { } grid ||
             !TryComp<MapGridComponent>(grid, out var gridComp) ||
-            CountWildHives(xform.MapUid) >= _cfg.GetCVar(BeekeepingCVars.WildHiveLimit))
+            !_hive.CanFoundWildColony(xform.MapUid))
         {
             return false;
         }
@@ -196,7 +193,7 @@ public sealed partial class BeeSwarmSystem : EntitySystem
             : _meat.PickSwarmDiet(hive, hiveMap);
 
         // Past the limit of meat hives on the map the swarm is a plain plant one.
-        if (swarmComp.Diet == BeehiveDiet.Meat && _meat.CountMeatHives(xform.MapUid, swarm) >= _cfg.GetCVar(BeekeepingCVars.MeatHiveLimit))
+        if (swarmComp.Diet == BeehiveDiet.Meat && !_hive.CanReserveMeatColony(xform.MapUid, swarm))
             swarmComp.Diet = BeehiveDiet.Plants;
 
         // Among the exits with a nest near them: a plant swarm takes the one with the most plants around, a meat swarm
@@ -365,11 +362,18 @@ public sealed partial class BeeSwarmSystem : EntitySystem
     private void CollectReservations(EntityUid? except)
     {
         _swarmTargets.Clear();
-        var swarms = EntityQueryEnumerator<BeeSwarmComponent>();
-        while (swarms.MoveNext(out var uid, out var swarm))
+        var swarms = AllEntityQuery<BeeSwarmComponent, TransformComponent>();
+        while (swarms.MoveNext(out var uid, out var swarm, out var xform))
         {
-            if (uid != except && swarm.Storage is { } target && !TerminatingOrDeleted(uid))
+            if (uid != except && swarm.Storage is { } target &&
+                !TerminatingOrDeleted(uid) && !EntityManager.IsQueuedForDeletion(uid) &&
+                !TerminatingOrDeleted(target) && !EntityManager.IsQueuedForDeletion(target) &&
+                Transform(target).GridUid == xform.GridUid &&
+                _container.TryGetContainer(uid, swarm.Container, out var slot) &&
+                slot is ContainerSlot { ContainedEntity: { } })
+            {
                 _swarmTargets.Add(target);
+            }
         }
     }
 
@@ -387,7 +391,7 @@ public sealed partial class BeeSwarmSystem : EntitySystem
         foreach (var storage in _nestStorages)
         {
             var xform = Transform(storage);
-            if (xform.GridUid != grid || TerminatingOrDeleted(storage) ||
+            if (xform.GridUid != grid || TerminatingOrDeleted(storage) || EntityManager.IsQueuedForDeletion(storage) ||
                 requireClosed && storage.Comp.Open ||
                 nestParents is { Count: > 0 } && !MadeFrom(storage, nestParents) ||
                 _container.IsEntityInContainer(storage) ||
@@ -559,19 +563,6 @@ public sealed partial class BeeSwarmSystem : EntitySystem
         return true;
     }
 
-    public int CountWildHives(EntityUid? map)
-    {
-        var count = 0;
-        var query = EntityQueryEnumerator<BeehiveComponent, TransformComponent>();
-        while (query.MoveNext(out _, out var hive, out var xform))
-        {
-            if (hive.Wild && xform.MapUid == map)
-                count++;
-        }
-
-        return count;
-    }
-
     /// <summary>
     /// The swarm reached its site: a wild hive grows there with the old queen and the bees that came along.
     /// </summary>
@@ -580,7 +571,7 @@ public sealed partial class BeeSwarmSystem : EntitySystem
         var xform = Transform(swarm);
 
         // Another swarm may have settled while this one was in flight.
-        if (CountWildHives(xform.MapUid) >= _cfg.GetCVar(BeekeepingCVars.WildHiveLimit))
+        if (!_hive.CanFoundWildColony(xform.MapUid) || !_hive.CanFoundActiveColony(xform.MapUid))
         {
             DropSwarmQueen(swarm);
             return;
@@ -592,21 +583,12 @@ public sealed partial class BeeSwarmSystem : EntitySystem
             return;
         }
 
-        var wild = SpawnAttachedTo(swarm.Comp.WildHive, xform.Coordinates);
-        if (!TryComp<BeehiveComponent>(wild, out var wildComp))
-        {
-            Del(wild);
-            DropSwarmQueen(swarm);
-            return;
-        }
-
         var eventSwarm = HasComp<WildBeehiveEventSwarmComponent>(swarm);
         if (swarm.Comp.Diet == BeehiveDiet.Meat &&
-            _meat.CountMeatHives(xform.MapUid, swarm) >= _cfg.GetCVar(BeekeepingCVars.MeatHiveLimit))
+            !_hive.CanReserveMeatColony(xform.MapUid, swarm))
         {
             if (eventSwarm)
             {
-                Del(wild);
                 DropSwarmQueen(swarm);
                 return;
             }
@@ -615,18 +597,25 @@ public sealed partial class BeeSwarmSystem : EntitySystem
             swarm.Comp.Diet = BeehiveDiet.Plants;
         }
 
+        var wild = SpawnAttachedTo(swarm.Comp.WildHive, xform.Coordinates);
+        if (!TryComp<BeehiveComponent>(wild, out var wildComp))
+        {
+            Del(wild);
+            DropSwarmQueen(swarm);
+            return;
+        }
+
         if (eventSwarm)
         {
             // The station announcement promises a populated hive in a locker or crate.
             if (swarm.Comp.Storage is not { } nest ||
-                TerminatingOrDeleted(nest) ||
+                TerminatingOrDeleted(nest) || EntityManager.IsQueuedForDeletion(nest) ||
                 !TryComp<EntityStorageComponent>(nest, out var storageComp) ||
                 storageComp.Open ||
                 storageComp.Contents.ContainedEntities.Count >= storageComp.Capacity ||
                 _container.IsEntityInContainer(nest) ||
                 Transform(nest).GridUid != xform.GridUid ||
                 StorageContainsHive(storageComp) ||
-                !_hive.HasRoomForQueen((wild, wildComp)) ||
                 !_entityStorage.Insert(wild, nest, storageComp))
             {
                 Del(wild);
@@ -655,7 +644,7 @@ public sealed partial class BeeSwarmSystem : EntitySystem
 
         if (!eventSwarm &&
             swarm.Comp.Storage is { } storage &&
-            !TerminatingOrDeleted(storage) &&
+            !TerminatingOrDeleted(storage) && !EntityManager.IsQueuedForDeletion(storage) &&
             TryComp<EntityStorageComponent>(storage, out var ordinaryStorage) &&
             Transform(storage).GridUid == xform.GridUid &&
             !_container.IsEntityInContainer(storage) &&

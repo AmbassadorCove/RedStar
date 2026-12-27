@@ -13,7 +13,6 @@ using Content.Shared.DoAfter;
 using Content.Shared.FixedPoint;
 using Content.Shared.Popups;
 using Content.Shared.Random.Helpers;
-using Robust.Shared.Configuration;
 using Robust.Shared.Containers;
 using Robust.Shared.Prototypes;
 using Robust.Shared.Random;
@@ -46,7 +45,6 @@ public sealed partial class BeeQueenSystem : EntitySystem
     [Dependency] private EntityLookupSystem _lookup = default!;
     [Dependency] private IGameTiming _timing = default!;
     [Dependency] private BeeSwarmSystem _swarm = default!;
-    [Dependency] private IConfigurationManager _cfg = default!;
     [Dependency] private ISharedAdminLogManager _adminLog = default!;
 
     public override void Update(float frameTime)

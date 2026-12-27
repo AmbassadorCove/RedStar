@@ -4,13 +4,11 @@ using Content.Server._RedStar.Beekeeping.Events;
 using Content.Server.Atmos.Piping.Unary.Components;
 using Content.Server.StationEvents.Components;
 using Content.Server.StationEvents.Events;
-using Content.Shared._RedStar.Beekeeping;
 using Content.Shared._RedStar.Beekeeping.Components;
 using Content.Shared._RedStar.Beekeeping.Data;
 using Content.Shared.GameTicking.Components;
 using Content.Shared.Station.Components;
 using Content.Shared.Tools.Systems;
-using Robust.Shared.Configuration;
 using Robust.Shared.Containers;
 using Robust.Shared.Map.Components;
 using Robust.Shared.Prototypes;
@@ -26,7 +24,6 @@ public sealed partial class WildBeehiveRuleSystem : StationEventSystem<WildBeehi
     [Dependency] private BeeSwarmSystem _swarms = default!;
     [Dependency] private BeehiveSystem _hives = default!;
     [Dependency] private MeatBeehiveSystem _meat = default!;
-    [Dependency] private IConfigurationManager _config = default!;
     [Dependency] private IPrototypeManager _proto = default!;
     [Dependency] private SharedContainerSystem _containers = default!;
     [Dependency] private SharedTransformSystem _transform = default!;
@@ -56,8 +53,8 @@ public sealed partial class WildBeehiveRuleSystem : StationEventSystem<WildBeehi
         if (!Station.TryGetRandomStation<StationEventEligibleComponent>(out var station) ||
             Station.GetLargestGrid((station.Value.Owner, station.Value.Comp1)) is not { } grid ||
             Transform(grid).MapUid is not { } map ||
-            _swarms.CountWildHives(map) >= _config.GetCVar(BeekeepingCVars.WildHiveLimit) ||
-            !_hives.HasRoomForQueenOnMap(map) ||
+            !_hives.CanFoundWildColony(map) ||
+            !_hives.CanFoundActiveColony(map) ||
             !_proto.Index(Queen).TryComp<BeeQueenComponent>(out var queenData, Factory) ||
             !_proto.Index(WildHive).TryComp<BeehiveComponent>(out var hiveData, Factory))
         {
@@ -84,7 +81,7 @@ public sealed partial class WildBeehiveRuleSystem : StationEventSystem<WildBeehi
             diet = BeehiveDiet.Plants;
         }
         else if (HasPrey(nests, hiveData) &&
-                 _meat.CountMeatHives(map) < _config.GetCVar(BeekeepingCVars.MeatHiveLimit) &&
+                 _hives.CanReserveMeatColony(map) &&
                  _swarms.QuietestExit(nests, BeeSwarmSystem.QuietRadius) is { } quietExit)
         {
             exit = quietExit;

@@ -1,7 +1,6 @@
 using System.Numerics;
 using Content.Server._RedStar.Beekeeping.Components;
 using Content.Server._RedStar.Beekeeping.Data;
-using Content.Shared._RedStar.Beekeeping;
 using Content.Shared._RedStar.Beekeeping.Components;
 using Content.Shared._RedStar.Beekeeping.Visuals;
 using Content.Shared.Audio;
@@ -193,7 +192,7 @@ public sealed partial class BeeQueenSystem
         }
 
         if (HasComp<BeeQueenComponent>(uid) &&
-            (_itemSlots.GetItemOrNull(hiveUid, comp.QueenSlot) != null || !_hive.HasRoomForQueen((hiveUid, comp))))
+            (_itemSlots.GetItemOrNull(hiveUid, comp.QueenSlot) != null || !_hive.CanAcceptQueen((hiveUid, comp))))
         {
             return null;
         }
@@ -230,7 +229,7 @@ public sealed partial class BeeQueenSystem
         if (xform.GridUid is not { } grid ||
             xform.ParentUid != grid ||
             !TryComp<MapGridComponent>(grid, out var gridComp) ||
-            _swarm.CountWildHives(xform.MapUid) >= _cfg.GetCVar(BeekeepingCVars.WildHiveLimit))
+            !_hive.CanFoundWildColony(xform.MapUid))
         {
             return false;
         }
@@ -300,7 +299,7 @@ public sealed partial class BeeQueenSystem
             if (comp.Wild ||
                 hiveXform.ParentUid != grid ||
                 _itemSlots.GetItemOrNull(uid, comp.QueenSlot) != null ||
-                !_hive.HasRoomForQueen((uid, comp)))
+                !_hive.CanAcceptQueen((uid, comp)))
             {
                 continue;
             }
