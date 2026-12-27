@@ -15,6 +15,17 @@ namespace Content.Server._RedStar.Beekeeping.Systems;
 /// </summary>
 public sealed partial class MeatBeehiveSystem
 {
+    [SubscribeLocalEvent]
+    private void OnMeatHiveUnpaused(Entity<MeatBeehiveComponent> hive, ref EntityUnpausedEvent args)
+    {
+        hive.Comp.RageUntil += args.PausedTime;
+        foreach (var attacker in hive.Comp.Attackers.Keys)
+        {
+            var (until, left) = hive.Comp.Attackers[attacker];
+            hive.Comp.Attackers[attacker] = (until + args.PausedTime, left);
+        }
+    }
+
     /// <summary>
     /// How furious the colony is, from 0 (calm) to 1: at least <see cref="BeehiveComponent.RageMin"/> once provoked,
     /// growing as bees are lost.

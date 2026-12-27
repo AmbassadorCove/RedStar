@@ -44,7 +44,7 @@ public sealed partial class BeeHomingComponent : Component
     [DataField]
     public TimeSpan NestRetry = TimeSpan.FromSeconds(5);
 
-    [ViewVariables]
+    [ViewVariables, AutoPausedField]
     public TimeSpan NextNestTry;
 
     /// <summary>

@@ -53,6 +53,49 @@ public sealed partial class BeehiveSystem : SharedBeehiveSystem
     private readonly List<Entity<BeeFrameComponent>> _frames = [];
 
     [SubscribeLocalEvent]
+    private void OnUnpaused(Entity<BeehiveComponent> hive, ref EntityUnpausedEvent args)
+    {
+        var comp = hive.Comp;
+        var paused = args.PausedTime;
+        // One handler offsets both scalar and collection deadlines for this component.
+        comp.EmergencyQueenSince += paused;
+        comp.EggDiesAt += paused;
+        comp.EggFullSince += paused;
+        comp.EggCooldownUntil += paused;
+        comp.ScoutReplaceAt += paused;
+        comp.ScoutRestsUntil += paused;
+        comp.NextUpdate += paused;
+        comp.LastUpdate += paused;
+        comp.NextQueenlessDecay += paused;
+        comp.CrowdedSince += paused;
+        comp.AbandonAt += paused;
+        comp.NextCrowdingLeave += paused;
+        comp.NextDefense += paused;
+
+        // Zero marks an unscheduled trip; MaxValue can be used to disable a deadline.
+        if (comp.NextScoutTrip != TimeSpan.Zero && comp.NextScoutTrip != TimeSpan.MaxValue)
+            comp.NextScoutTrip += paused;
+        if (comp.NextLay != TimeSpan.MaxValue)
+            comp.NextLay += paused;
+
+        foreach (var source in comp.KnownSources)
+        {
+            source.LastSeen += paused;
+            source.NextVisit += paused;
+            source.BiteWindowStart += paused;
+        }
+
+        for (var i = 0; i < comp.RestingWorkers.Count; i++)
+            comp.RestingWorkers[i] += paused;
+
+        for (var i = 0; i < comp.PendingForagers.Count; i++)
+        {
+            var (tray, at) = comp.PendingForagers[i];
+            comp.PendingForagers[i] = (tray, at + paused);
+        }
+    }
+
+    [SubscribeLocalEvent]
     private void OnMapInit(Entity<BeehiveComponent> ent, ref MapInitEvent args)
     {
         var now = Timing.CurTime;

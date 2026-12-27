@@ -61,6 +61,7 @@ public sealed partial class BeeQueenSystem : EntitySystem
     /// Queens whose solution changed. Sorted out in the update, not inside the change event itself.
     /// </summary>
     private readonly HashSet<EntityUid> _changedQueens = [];
+    private readonly List<EntityUid> _readyQueens = [];
 
     private readonly Dictionary<(ProtoId<BeeTraitPrototype> Trait, bool Gain), float> _rollOutcomes = new();
 
@@ -248,13 +249,20 @@ public sealed partial class BeeQueenSystem : EntitySystem
         if (_changedQueens.Count == 0)
             return;
 
+        _readyQueens.Clear();
         foreach (var uid in _changedQueens)
+        {
+            if (TerminatingOrDeleted(uid) || !MetaData(uid).EntityPaused)
+                _readyQueens.Add(uid);
+        }
+
+        foreach (var uid in _readyQueens)
         {
             if (!TerminatingOrDeleted(uid) && TryComp<BeeQueenComponent>(uid, out var queen))
                 SortQueenSolution((uid, queen));
-        }
 
-        _changedQueens.Clear();
+            _changedQueens.Remove(uid);
+        }
     }
 
     private void SortQueenSolution(Entity<BeeQueenComponent> queen)

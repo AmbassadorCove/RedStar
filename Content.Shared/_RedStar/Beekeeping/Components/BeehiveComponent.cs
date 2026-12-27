@@ -14,7 +14,7 @@ namespace Content.Shared._RedStar.Beekeeping.Components;
 /// are filled there. The client only needs the slots (for the menus) and the appearance data.
 /// All tuning lives here so it can be changed in the prototype or with View Variables.
 /// </summary>
-[RegisterComponent, AutoGenerateComponentPause]
+[RegisterComponent]
 public sealed partial class BeehiveComponent : Component
 {
     /// <summary>
@@ -87,7 +87,7 @@ public sealed partial class BeehiveComponent : Component
     /// <summary>
     /// Since when the colony has been raising a new queen.
     /// </summary>
-    [ViewVariables, AutoPausedField]
+    [ViewVariables]
     public TimeSpan? EmergencyQueenSince;
 
     #endregion
@@ -103,7 +103,7 @@ public sealed partial class BeehiveComponent : Component
     /// <summary>
     /// When the egg dies if nobody collects the jelly.
     /// </summary>
-    [DataField, AutoPausedField]
+    [DataField]
     public TimeSpan EggDiesAt;
 
     /// <summary>
@@ -133,13 +133,13 @@ public sealed partial class BeehiveComponent : Component
     /// <summary>
     /// Since when the colony has been full with enough nectar.
     /// </summary>
-    [ViewVariables, AutoPausedField]
+    [ViewVariables]
     public TimeSpan? EggFullSince;
 
     /// <summary>
     /// No egg before this time.
     /// </summary>
-    [ViewVariables, AutoPausedField]
+    [ViewVariables]
     public TimeSpan EggCooldownUntil;
 
     [DataField]
@@ -344,7 +344,7 @@ public sealed partial class BeehiveComponent : Component
     /// When a lost scout may be replaced by a worker. Only meaningful while <see cref="ScoutState"/> is
     /// <see cref="BeeScoutState.Lost"/>.
     /// </summary>
-    [DataField, AutoPausedField]
+    [DataField]
     public TimeSpan ScoutReplaceAt;
 
     /// <summary>
@@ -403,7 +403,7 @@ public sealed partial class BeehiveComponent : Component
     /// <summary>
     /// When the queen may lay the next bee.
     /// </summary>
-    [ViewVariables, AutoPausedField]
+    [ViewVariables]
     public TimeSpan NextLay;
 
     /// <summary>
@@ -589,7 +589,7 @@ public sealed partial class BeehiveComponent : Component
     /// <summary>
     /// The scout rests until then after a trip in someone's hands.
     /// </summary>
-    [ViewVariables, AutoPausedField]
+    [ViewVariables]
     public TimeSpan ScoutRestsUntil;
 
     /// <summary>
@@ -667,37 +667,37 @@ public sealed partial class BeehiveComponent : Component
     /// <summary>
     /// When the hive is updated next.
     /// </summary>
-    [ViewVariables, AutoPausedField]
+    [ViewVariables]
     public TimeSpan NextUpdate;
 
     /// <summary>
     /// Game time of the previous update, to scale the work done by the time that passed.
     /// </summary>
-    [ViewVariables, AutoPausedField]
+    [ViewVariables]
     public TimeSpan LastUpdate;
 
     /// <summary>
     /// When the queenless colony loses its next bee.
     /// </summary>
-    [ViewVariables, AutoPausedField]
+    [ViewVariables]
     public TimeSpan NextQueenlessDecay;
 
     /// <summary>
     /// When the hive became overcrowded, or null if it is not.
     /// </summary>
-    [ViewVariables, AutoPausedField]
+    [ViewVariables]
     public TimeSpan? CrowdedSince;
 
     /// <summary>
     /// When the colony leaves this hive for having no frames, or null while it has frames or no queen.
     /// </summary>
-    [ViewVariables, AutoPausedField]
+    [ViewVariables]
     public TimeSpan? AbandonAt;
 
     /// <summary>
     /// When the next extra bee leaves an overcrowded hive.
     /// </summary>
-    [ViewVariables, AutoPausedField]
+    [ViewVariables]
     public TimeSpan NextCrowdingLeave;
 
     /// <summary>
@@ -715,7 +715,7 @@ public sealed partial class BeehiveComponent : Component
     /// <summary>
     /// When the current automatic scouting trip ends.
     /// </summary>
-    [ViewVariables, AutoPausedField]
+    [ViewVariables]
     public TimeSpan NextScoutTrip;
 
     /// <summary>
@@ -746,7 +746,7 @@ public sealed partial class BeehiveComponent : Component
     [DataField]
     public TimeSpan DefenseCooldown = TimeSpan.FromSeconds(5);
 
-    [ViewVariables, AutoPausedField]
+    [ViewVariables]
     public TimeSpan NextDefense;
 
     /// <summary>
